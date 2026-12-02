@@ -1,6 +1,7 @@
 package com.arnav.flowmeter.screens.analytics
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -17,17 +18,25 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arnav.flowmeter.branding.colors.FlowMeterColors
@@ -36,36 +45,48 @@ import com.arnav.flowmeter.branding.typography.FlowMeterTypography
 import com.arnav.flowmeter.components.buttons.CircularIconButton
 import com.arnav.flowmeter.components.buttons.TimeRangeSelector
 import com.arnav.flowmeter.components.cards.DetailMetricCard
-import com.arnav.flowmeter.components.cards.EmptyChartCard
 import com.arnav.flowmeter.components.cards.FlowMeterCard
-import com.arnav.flowmeter.components.cards.UsageDistributionCard
-import com.arnav.flowmeter.components.cards.WaterUsageChartCard
+import com.arnav.flowmeter.components.cards.TelemetryRegisterRow
+import com.arnav.flowmeter.components.cards.TelemetryRowDivider
+import com.arnav.flowmeter.components.charts.HistoricalSeriesChartCard
 import com.arnav.flowmeter.components.icons.AnalyticsNavIcon
 import com.arnav.flowmeter.components.icons.BellIcon
 import com.arnav.flowmeter.components.icons.ChevronRightIcon
 import com.arnav.flowmeter.components.icons.ClockIcon
-import com.arnav.flowmeter.components.icons.FlowWavesIcon
 import com.arnav.flowmeter.components.icons.HistoryIcon
 import com.arnav.flowmeter.components.icons.SettingsGearIcon
 import com.arnav.flowmeter.components.icons.TrendingFlowIcon
 import com.arnav.flowmeter.components.icons.WaterDropIcon
+import com.arnav.flowmeter.components.status.StatusChip
 import com.arnav.flowmeter.components.status.TelemetryDataType
 import com.arnav.flowmeter.components.status.TelemetryTagChip
 import com.arnav.flowmeter.components.waves.HeaderAtmosphericWaves
+import com.arnav.flowmeter.data.domain.FlowClassifier
+import com.arnav.flowmeter.data.model.AnalyticsTimeRange
+import com.arnav.flowmeter.data.state.FlowMeterUiState
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AnalyticsScreen(
+    uiState: FlowMeterUiState = FlowMeterUiState(),
+    onSelectTimeRange: (AnalyticsTimeRange) -> Unit = {},
+    onSelectCustomRange: (Long, Long) -> Unit = { _, _ -> },
+    onSelectSession: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     onNotificationsClick: () -> Unit = {},
-    onSettingsClick: () -> Unit = {},
-    onFlowDetailClick: () -> Unit = {},
-    onVolumeDetailClick: () -> Unit = {},
-    onSessionDetailClick: () -> Unit = {},
-    onTelemetryClick: () -> Unit = {}
+    onSettingsClick: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
-    var selectedTimeRangeIndex by remember { mutableIntStateOf(0) }
-    val timeRangeOptions = listOf("7 days", "30 days", "3 months", "1 year")
+    var showCustomRangePicker by remember { mutableStateOf(false) }
+
+    val ranges = AnalyticsTimeRange.entries
+    val selectedRangeIndex = ranges.indexOf(uiState.selectedTimeRange).coerceAtLeast(0)
+    val readings = uiState.filteredAnalyticsReadings
+
+    val avgFlow = if (readings.isNotEmpty()) readings.map { it.flowRate }.average() else null
+    val minFlow = readings.minOfOrNull { it.flowRate }
+    val maxFlow = readings.maxOfOrNull { it.flowRate }
+    val selectedSession = uiState.selectedSession
 
     Box(
         modifier = modifier
@@ -82,35 +103,25 @@ fun AnalyticsScreen(
         ) {
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 1. TOP HEADER: Brand Logo + Action Buttons
+            // 1. TOP HEADER
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FlowMeterLogo(
-                        size = 36.dp,
-                        showContainer = true
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FlowMeterLogo(size = 36.dp, showContainer = true)
                     Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "FlowMeter",
-                        style = FlowMeterTypography.AppBrandTitle
-                    )
+                    Text(text = "FlowMeter", style = FlowMeterTypography.AppBrandTitle)
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularIconButton(
                         icon = {
                             BellIcon(
                                 size = 18.dp,
                                 tint = FlowMeterColors.TextSecondary,
-                                hasNotificationDot = true
+                                hasNotificationDot = uiState.activeAlert != null
                             )
                         },
                         size = 38.dp,
@@ -125,72 +136,84 @@ fun AnalyticsScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // 2. MAIN TITLE
-            Column(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "Analytics",
-                    style = FlowMeterTypography.GreetingName
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Long-term trends, session statistics & patterns",
-                    style = FlowMeterTypography.GreetingSubtext
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            HeaderAtmosphericWaves(
-                modifier = Modifier.fillMaxWidth(),
-                height = 28.dp
+            // 2. TITLE
+            Text(text = "Analytics", style = FlowMeterTypography.GreetingName)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Historical flow trends, volume & session comparison",
+                style = FlowMeterTypography.GreetingSubtext
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            HeaderAtmosphericWaves(modifier = Modifier.fillMaxWidth(), height = 28.dp)
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // SECTION: TREND ANALYSIS
+            // 3. TIME FILTERS (15m, 1h, 24h, 7d, Custom)
             Text(
-                text = "TREND ANALYSIS",
+                text = "TIME RANGE",
                 style = FlowMeterTypography.CardSectionTitle,
                 color = FlowMeterColors.TextSecondary
             )
             Spacer(modifier = Modifier.height(10.dp))
 
             TimeRangeSelector(
-                options = timeRangeOptions,
-                selectedIndex = selectedTimeRangeIndex,
-                onSelect = { selectedTimeRangeIndex = it }
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            WaterUsageChartCard(
-                dateRangeText = when (selectedTimeRangeIndex) {
-                    0 -> "Last 7 days"
-                    1 -> "Last 30 days"
-                    2 -> "Last 3 months"
-                    else -> "Last 1 year"
+                options = ranges.map { it.label },
+                selectedIndex = selectedRangeIndex,
+                onSelect = { idx ->
+                    val chosen = ranges[idx]
+                    if (chosen == AnalyticsTimeRange.CUSTOM) {
+                        showCustomRangePicker = true
+                    } else {
+                        onSelectTimeRange(chosen)
+                    }
                 }
             )
 
+            if (uiState.selectedTimeRange == AnalyticsTimeRange.CUSTOM &&
+                uiState.customRangeStartMillis != null &&
+                uiState.customRangeEndMillis != null
+            ) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Range: ${FlowClassifier.formatLocalShortDateTime(uiState.customRangeStartMillis)} – ${FlowClassifier.formatLocalShortDateTime(uiState.customRangeEndMillis)}",
+                    style = FlowMeterTypography.CardFooterText.copy(fontSize = 11.sp),
+                    color = FlowMeterColors.CyanAccent
+                )
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
-            EmptyChartCard(
-                title = "Flow Velocity Trends",
-                subtitle = "Historical flow rate envelope",
-                emptyMessage = "No flow velocity history",
-                hint = "Connect your device to build your long-term flow trends",
-                icon = { TrendingFlowIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) }
+            // 4. FLOW RATE OVER TIME
+            HistoricalSeriesChartCard(
+                title = "Flow Rate Over Time",
+                subtitle = "${readings.size} readings · ${uiState.selectedTimeRange.label}",
+                unit = "L/min",
+                timestampsMillis = readings.map { it.timestampUtcMillis },
+                values = readings.map { it.flowRate },
+                accentColor = FlowMeterColors.CyanAccent,
+                emptyMessage = "No historical flow readings in selected range"
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // SECTION: PERFORMANCE STATISTICS
+            // 5. TOTAL WATER VOLUME OVER TIME
+            HistoricalSeriesChartCard(
+                title = "Total Water Volume Over Time",
+                subtitle = "Cumulative consumption",
+                unit = "L",
+                timestampsMillis = readings.map { it.timestampUtcMillis },
+                values = readings.map { it.totalVolume },
+                accentColor = Color(0xFF818CF8),
+                emptyMessage = "No volume history in selected range"
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // 6. FLOW STATISTICS (Average, Min, Max, Session Duration)
             Text(
-                text = "PERFORMANCE STATISTICS",
+                text = "FLOW STATISTICS",
                 style = FlowMeterTypography.CardSectionTitle,
                 color = FlowMeterColors.TextSecondary
             )
@@ -198,119 +221,157 @@ fun AnalyticsScreen(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 DetailMetricCard(
-                    title = "Avg Daily Usage",
-                    value = "—",
-                    unit = "L/day",
-                    subtitle = "Historical mean",
-                    icon = { WaterDropIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
+                    title = "Avg Flow Rate",
+                    value = avgFlow?.let { FlowClassifier.formatDecimal(it, 2) } ?: "—",
+                    unit = "L/min",
+                    subtitle = "Period mean",
+                    icon = { TrendingFlowIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
                     dataType = TelemetryDataType.CALCULATED,
                     modifier = Modifier.weight(1f)
                 )
 
                 DetailMetricCard(
-                    title = "Peak Flow Observed",
-                    value = "—",
+                    title = "Max Flow Rate",
+                    value = maxFlow?.let { FlowClassifier.formatDecimal(it, 2) } ?: "—",
                     unit = "L/min",
-                    subtitle = "All-time max",
-                    icon = { TrendingFlowIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
+                    subtitle = "Peak observed",
+                    icon = { WaterDropIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
                     dataType = TelemetryDataType.CALCULATED,
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 DetailMetricCard(
-                    title = "Total Sessions",
-                    value = "0",
-                    subtitle = "Recorded events",
+                    title = "Min Flow Rate",
+                    value = minFlow?.let { FlowClassifier.formatDecimal(it, 2) } ?: "—",
+                    unit = "L/min",
+                    subtitle = "Minimum observed",
                     icon = { HistoryIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
                     dataType = TelemetryDataType.CALCULATED,
                     modifier = Modifier.weight(1f)
                 )
 
                 DetailMetricCard(
-                    title = "Avg Event Length",
-                    value = "—",
-                    unit = "mins",
-                    subtitle = "Flow duration",
+                    title = "Session Duration",
+                    value = selectedSession?.let { FlowClassifier.formatDuration(it.durationSeconds) } ?: "—",
+                    unit = "",
+                    subtitle = "${uiState.sessions.size} session(s)",
                     icon = { ClockIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
                     dataType = TelemetryDataType.CALCULATED,
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            UsageDistributionCard()
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // SECTION: ADVANCED LOGS
+            // 7. MONITORING SESSIONS & COMPARISON
             Text(
-                text = "ADVANCED LOGS",
+                text = "MONITORING SESSIONS",
                 style = FlowMeterTypography.CardSectionTitle,
                 color = FlowMeterColors.TextSecondary
             )
             Spacer(modifier = Modifier.height(10.dp))
 
-            FlowMeterCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = ripple(color = FlowMeterColors.CyanAccent.copy(alpha = 0.2f)),
-                        onClick = onTelemetryClick
-                    ),
-                cornerRadius = 20.dp
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+            if (uiState.sessions.isEmpty()) {
+                FlowMeterCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "No monitoring sessions recorded in this time range.",
+                        style = FlowMeterTypography.CardFooterText.copy(fontSize = 12.sp),
+                        color = FlowMeterColors.TextMuted
+                    )
+                }
+            } else {
+                uiState.sessions.forEach { session ->
+                    val isSelected = session.id == selectedSession?.id
+                    FlowMeterCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp)
+                            .border(
+                                width = if (isSelected) 1.5.dp else 0.dp,
+                                color = if (isSelected) FlowMeterColors.CyanAccent else Color.Transparent,
+                                shape = RoundedCornerShape(22.dp)
+                            ),
+                        onClick = { onSelectSession(session.id) }
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(FlowMeterColors.DarkBlueIconBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            AnalyticsNavIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent)
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
                                 Text(
-                                    text = "Raw Telemetry & Logs",
-                                    style = FlowMeterTypography.CardHeaderTitle.copy(fontSize = 14.sp)
+                                    text = session.label,
+                                    style = FlowMeterTypography.CardHeaderTitle.copy(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                TelemetryTagChip(type = TelemetryDataType.QUALITY)
+                                StatusChip(
+                                    text = if (isSelected) "Selected" else "${session.readings.size} pts",
+                                    accentColor = if (isSelected) FlowMeterColors.CyanAccent else FlowMeterColors.TextSecondary
+                                )
                             }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Export packet streams and examine raw sensor counts",
-                                style = FlowMeterTypography.CardFooterText.copy(fontSize = 11.sp),
-                                color = FlowMeterColors.TextSecondary
+                            Spacer(modifier = Modifier.height(10.dp))
+                            TelemetryRegisterRow(
+                                label = "Duration",
+                                value = FlowClassifier.formatDuration(session.durationSeconds)
+                            )
+                            TelemetryRowDivider()
+                            TelemetryRegisterRow(
+                                label = "Session Volume",
+                                value = FlowClassifier.formatDecimal(session.totalVolumeLiters, 2),
+                                unit = "L"
+                            )
+                            TelemetryRowDivider()
+                            TelemetryRegisterRow(
+                                label = "Avg / Min / Max",
+                                value = "${FlowClassifier.formatDecimal(session.avgFlowRate, 2)} / " +
+                                    "${FlowClassifier.formatDecimal(session.minFlowRate, 2)} / " +
+                                    FlowClassifier.formatDecimal(session.maxFlowRate, 2),
+                                unit = "L/min"
                             )
                         }
                     }
-
-                    ChevronRightIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent)
                 }
             }
+        }
+    }
+
+    if (showCustomRangePicker) {
+        val pickerState = rememberDateRangePickerState()
+        DatePickerDialog(
+            onDismissRequest = { showCustomRangePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val start = pickerState.selectedStartDateMillis
+                        val end = pickerState.selectedEndDateMillis
+                        if (start != null && end != null) {
+                            onSelectCustomRange(start, end + 86_399_000L)
+                        }
+                        showCustomRangePicker = false
+                    }
+                ) {
+                    Text("Apply", color = FlowMeterColors.CyanAccent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomRangePicker = false }) {
+                    Text("Cancel", color = FlowMeterColors.TextSecondary)
+                }
+            }
+        ) {
+            DateRangePicker(state = pickerState)
         }
     }
 }

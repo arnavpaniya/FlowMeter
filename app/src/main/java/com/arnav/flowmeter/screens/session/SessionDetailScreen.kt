@@ -44,8 +44,7 @@ import com.arnav.flowmeter.components.waves.HeaderAtmosphericWaves
 @Composable
 fun SessionDetailScreen(
     modifier: Modifier = Modifier,
-    onBackClick: () -> Unit = {},
-    onViewTelemetryClick: () -> Unit = {}
+    onBackClick: () -> Unit = {}
 ) {
     BackHandler(onBack = onBackClick)
     val scrollState = rememberScrollState()
@@ -222,15 +221,6 @@ fun SessionDetailScreen(
                     TelemetryRegisterRow(label = "Minimum Flow Rate", value = "—", unit = "L/min", tag = TelemetryDataType.CALCULATED)
                 }
             }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // 6. ACTION
-            PrimaryActionButton(
-                text = "View Raw Telemetry",
-                onClick = onViewTelemetryClick,
-                modifier = Modifier.fillMaxWidth()
-            )
         }
     }
 }

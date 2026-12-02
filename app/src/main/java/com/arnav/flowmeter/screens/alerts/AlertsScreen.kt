@@ -1,8 +1,7 @@
 package com.arnav.flowmeter.screens.alerts
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,60 +11,44 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arnav.flowmeter.branding.colors.FlowMeterColors
 import com.arnav.flowmeter.branding.logo.FlowMeterLogo
 import com.arnav.flowmeter.branding.typography.FlowMeterTypography
 import com.arnav.flowmeter.components.buttons.CircularIconButton
-import com.arnav.flowmeter.components.buttons.TimeRangeSelector
-import com.arnav.flowmeter.components.cards.AlertInfoCard
 import com.arnav.flowmeter.components.cards.FlowMeterCard
-import com.arnav.flowmeter.components.cards.MainAlertStatusCard
-import com.arnav.flowmeter.components.cards.RecentAlertsCard
 import com.arnav.flowmeter.components.cards.TelemetryRegisterRow
 import com.arnav.flowmeter.components.cards.TelemetryRowDivider
 import com.arnav.flowmeter.components.icons.BellIcon
-import com.arnav.flowmeter.components.icons.ChevronRightIcon
-import com.arnav.flowmeter.components.icons.DeviceSensorIcon
-import com.arnav.flowmeter.components.icons.HistoryIcon
 import com.arnav.flowmeter.components.icons.SettingsGearIcon
-import com.arnav.flowmeter.components.icons.ShieldCheckIcon
-import com.arnav.flowmeter.components.icons.ShieldSecurityIcon
-import com.arnav.flowmeter.components.icons.ThermometerIcon
-import com.arnav.flowmeter.components.icons.TrendingFlowIcon
-import com.arnav.flowmeter.components.icons.WaterDropIcon
-import com.arnav.flowmeter.components.icons.WifiIcon
-import com.arnav.flowmeter.components.status.TelemetryDataType
-import com.arnav.flowmeter.components.status.TelemetryTagChip
+import com.arnav.flowmeter.components.status.StatusChip
 import com.arnav.flowmeter.components.waves.HeaderAtmosphericWaves
+import com.arnav.flowmeter.data.domain.FlowClassifier
+import com.arnav.flowmeter.data.model.AlertType
+import com.arnav.flowmeter.data.state.FlowMeterUiState
 
 @Composable
 fun AlertsScreen(
+    uiState: FlowMeterUiState = FlowMeterUiState(),
     modifier: Modifier = Modifier,
     onNotificationsClick: () -> Unit = {},
-    onSettingsClick: () -> Unit = {},
-    onViewTelemetryClick: () -> Unit = {}
+    onSettingsClick: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
-    var selectedFilterIndex by remember { mutableIntStateOf(0) }
-    val filterOptions = listOf("Active", "History", "Diagnostics")
+    val active = uiState.activeAlert
 
     Box(
         modifier = modifier
@@ -78,39 +61,28 @@ fun AlertsScreen(
                 .statusBarsPadding()
                 .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 150.dp) // Generous clearance for floating bottom navigation
+                .padding(bottom = 150.dp)
         ) {
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 1. TOP HEADER: Brand Logo + Action Buttons (Unobstructed)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FlowMeterLogo(
-                        size = 36.dp,
-                        showContainer = true
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FlowMeterLogo(size = 36.dp, showContainer = true)
                     Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "FlowMeter",
-                        style = FlowMeterTypography.AppBrandTitle
-                    )
+                    Text(text = "FlowMeter", style = FlowMeterTypography.AppBrandTitle)
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularIconButton(
                         icon = {
                             BellIcon(
                                 size = 18.dp,
-                                tint = FlowMeterColors.TextSecondary,
-                                hasNotificationDot = false
+                                tint = FlowMeterColors.CyanAccent,
+                                hasNotificationDot = active != null
                             )
                         },
                         size = 38.dp,
@@ -127,228 +99,162 @@ fun AlertsScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // 2. MAIN TITLE
-            Column(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "Alerts & Diagnostics",
-                    style = FlowMeterTypography.GreetingName
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "System health, anomaly detection & event logs",
-                    style = FlowMeterTypography.GreetingSubtext
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // 3. ATMOSPHERIC FLOWING WAVE
-            HeaderAtmosphericWaves(
-                modifier = Modifier.fillMaxWidth(),
-                height = 30.dp
+            Text(text = "Alerts & Status", style = FlowMeterTypography.GreetingName)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Low flow, high flow, no flow & connectivity alerts",
+                style = FlowMeterTypography.GreetingSubtext
             )
 
             Spacer(modifier = Modifier.height(12.dp))
+            HeaderAtmosphericWaves(modifier = Modifier.fillMaxWidth(), height = 28.dp)
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // 4. FILTER TABS: Active, History, Diagnostics
-            TimeRangeSelector(
-                options = filterOptions,
-                selectedIndex = selectedFilterIndex,
-                onSelect = { selectedFilterIndex = it }
+            Text(
+                text = "ACTIVE ALERT",
+                style = FlowMeterTypography.CardSectionTitle,
+                color = FlowMeterColors.TextSecondary
             )
+            Spacer(modifier = Modifier.height(10.dp))
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            when (selectedFilterIndex) {
-                0 -> {
-                    // TAB 0: ACTIVE ALERTS
-                    MainAlertStatusCard()
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    RecentAlertsCard(
-                        onViewAllClick = { selectedFilterIndex = 2 }
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    AlertInfoCard()
-                }
-
-                1 -> {
-                    // TAB 1: ALERT HISTORY
-                    FlowMeterCard(
+            if (active == null) {
+                FlowMeterCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 24.dp
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 32.dp, horizontal = 16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(54.dp)
-                                    .clip(CircleShape)
-                                    .background(FlowMeterColors.DarkBlueIconBg),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                HistoryIcon(size = 28.dp, tint = FlowMeterColors.CyanAccent)
-                            }
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "No historical alerts",
-                                style = FlowMeterTypography.CardHeaderTitle.copy(fontSize = 16.sp)
+                                text = "All Systems Normal",
+                                style = FlowMeterTypography.CardHeaderTitle.copy(color = Color(0xFF34D399))
                             )
-
                             Spacer(modifier = Modifier.height(4.dp))
-
                             Text(
-                                text = "Past alert events, abnormal flow durations, and hardware notices will be archived here.",
-                                style = FlowMeterTypography.CardFooterText,
-                                fontSize = 12.sp,
-                                color = FlowMeterColors.TextSecondary,
-                                lineHeight = 16.sp
+                                text = if (uiState.isStale) {
+                                    "Sensor data is currently stale; flow alerts are suppressed."
+                                } else {
+                                    "Flow rate is within configured operating thresholds."
+                                },
+                                style = FlowMeterTypography.CardFooterText.copy(fontSize = 12.sp),
+                                color = FlowMeterColors.TextSecondary
                             )
                         }
+                        StatusChip(text = "Nominal", accentColor = Color(0xFF34D399))
                     }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    AlertInfoCard()
                 }
-
-                2 -> {
-                    // TAB 2: SYSTEM DIAGNOSTICS & DATA QUALITY
-                    FlowMeterCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .background(FlowMeterColors.DarkBlueIconBg),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        ShieldCheckIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent)
-                                    }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Text(
-                                        text = "Hardware Transducer Health",
-                                        style = FlowMeterTypography.CardHeaderTitle
-                                    )
-                                }
-                                TelemetryTagChip(type = TelemetryDataType.DIAGNOSTIC)
-                            }
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            TelemetryRegisterRow(label = "Pulse Sensor Circuit", value = "Nominal (0 Faults)", tag = TelemetryDataType.DIAGNOSTIC)
-                            TelemetryRowDivider()
-                            TelemetryRegisterRow(label = "Thermistor Range Check", value = "Within Limits", tag = TelemetryDataType.DIAGNOSTIC)
-                            TelemetryRowDivider()
-                            TelemetryRegisterRow(label = "Sensor Zero-Drift", value = "0.00% (Calibrated)", tag = TelemetryDataType.CALCULATED)
-                            TelemetryRowDivider()
-                            TelemetryRegisterRow(label = "Pipe Dry/Empty Warning", value = "Inactive", tag = TelemetryDataType.DIAGNOSTIC)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    FlowMeterCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .background(FlowMeterColors.DarkBlueIconBg),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        WifiIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent)
-                                    }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Text(
-                                        text = "Transmission Link Quality",
-                                        style = FlowMeterTypography.CardHeaderTitle
-                                    )
-                                }
-                                TelemetryTagChip(type = TelemetryDataType.QUALITY)
-                            }
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            TelemetryRegisterRow(label = "CRC16 Error Rate", value = "0.00%", tag = TelemetryDataType.QUALITY)
-                            TelemetryRowDivider()
-                            TelemetryRegisterRow(label = "Missing Sequence Packets", value = "0", tag = TelemetryDataType.QUALITY)
-                            TelemetryRowDivider()
-                            TelemetryRegisterRow(label = "Stale Telemetry Timeout", value = "Inactive", tag = TelemetryDataType.QUALITY)
-                            TelemetryRowDivider()
-                            TelemetryRegisterRow(label = "BLE Buffer Congestion", value = "None", tag = TelemetryDataType.QUALITY)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Deep Telemetry Link
-                    FlowMeterCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(color = FlowMeterColors.CyanAccent.copy(alpha = 0.2f)),
-                                onClick = onViewTelemetryClick
-                            ),
-                        cornerRadius = 20.dp
-                    ) {
+            } else {
+                val color = when (active.type) {
+                    AlertType.HIGH_FLOW, AlertType.DEVICE_DISCONNECTED -> Color(0xFFF43F5E)
+                    AlertType.LOW_FLOW -> Color(0xFFFBBF24)
+                    AlertType.NO_FLOW -> FlowMeterColors.CyanAccent
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(color.copy(alpha = 0.12f))
+                        .border(1.dp, color.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                        .padding(16.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(FlowMeterColors.DarkBlueIconBg),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    ShieldSecurityIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent)
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column {
-                                    Text(
-                                        text = "Raw Telemetry & Register Logs",
-                                        style = FlowMeterTypography.CardHeaderTitle.copy(fontSize = 14.sp)
-                                    )
-                                    Text(
-                                        text = "Examine raw telemetry registers and diagnostics",
-                                        style = FlowMeterTypography.CardFooterText.copy(fontSize = 11.sp),
-                                        color = FlowMeterColors.TextSecondary
-                                    )
-                                }
-                            }
+                            Text(
+                                text = active.title,
+                                style = FlowMeterTypography.CardHeaderTitle.copy(
+                                    color = color,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                            StatusChip(text = "Active", accentColor = color, showPulseDot = true)
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = active.message,
+                            style = FlowMeterTypography.CardFooterText.copy(
+                                fontSize = 12.sp,
+                                color = FlowMeterColors.TextPrimary
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Triggered at ${FlowClassifier.formatLocalTime(active.timestampMillis)}",
+                            style = FlowMeterTypography.CardFooterText.copy(fontSize = 11.sp),
+                            color = FlowMeterColors.TextSecondary
+                        )
+                    }
+                }
+            }
 
-                            ChevronRightIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent)
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Text(
+                text = "CONFIGURED THRESHOLDS",
+                style = FlowMeterTypography.CardSectionTitle,
+                color = FlowMeterColors.TextSecondary
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            FlowMeterCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    TelemetryRegisterRow(
+                        label = "No Flow",
+                        value = "≤ ${FlowClassifier.formatDecimal(uiState.thresholds.zeroToleranceLpm, 2)}",
+                        unit = "L/min"
+                    )
+                    TelemetryRowDivider()
+                    TelemetryRegisterRow(
+                        label = "Low Flow",
+                        value = "< ${FlowClassifier.formatDecimal(uiState.thresholds.lowFlowMaxLpm, 2)}",
+                        unit = "L/min"
+                    )
+                    TelemetryRowDivider()
+                    TelemetryRegisterRow(
+                        label = "Normal Flow",
+                        value = "${FlowClassifier.formatDecimal(uiState.thresholds.lowFlowMaxLpm, 1)}–${FlowClassifier.formatDecimal(uiState.thresholds.normalFlowMaxLpm, 1)}",
+                        unit = "L/min"
+                    )
+                    TelemetryRowDivider()
+                    TelemetryRegisterRow(
+                        label = "High Flow",
+                        value = "> ${FlowClassifier.formatDecimal(uiState.thresholds.normalFlowMaxLpm, 2)}",
+                        unit = "L/min"
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Text(
+                text = "RECENT ALERT LOG",
+                style = FlowMeterTypography.CardSectionTitle,
+                color = FlowMeterColors.TextSecondary
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            if (uiState.alertHistory.isEmpty()) {
+                FlowMeterCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "No alerts recorded yet.",
+                        style = FlowMeterTypography.CardFooterText.copy(fontSize = 12.sp),
+                        color = FlowMeterColors.TextMuted
+                    )
+                }
+            } else {
+                FlowMeterCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        uiState.alertHistory.forEachIndexed { index, item ->
+                            TelemetryRegisterRow(
+                                label = item.title,
+                                value = FlowClassifier.formatLocalTime(item.timestampMillis)
+                            )
+                            if (index < uiState.alertHistory.lastIndex) {
+                                TelemetryRowDivider()
+                            }
                         }
                     }
                 }

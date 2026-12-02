@@ -76,11 +76,22 @@ import com.arnav.flowmeter.components.icons.ShieldSecurityIcon
 import com.arnav.flowmeter.components.icons.SunThemeIcon
 import com.arnav.flowmeter.components.icons.WifiIcon
 import com.arnav.flowmeter.components.waves.HeaderAtmosphericWaves
+import com.arnav.flowmeter.data.model.FlowThresholds
+import com.arnav.flowmeter.data.state.FlowMeterUiState
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
+    uiState: FlowMeterUiState = FlowMeterUiState(),
+    selectedThemeIndex: Int = 1,
+    selectedFontSizeIndex: Int = 1,
+    selectedAccentIndex: Int = 0,
+    onThemeSelected: (Int) -> Unit = {},
+    onFontSizeSelected: (Int) -> Unit = {},
+    onAccentSelected: (Int) -> Unit = {},
+    onToggleDemoMode: (Boolean) -> Unit = {},
+    onUpdateThresholds: (FlowThresholds) -> Unit = {},
     modifier: Modifier = Modifier,
     onNotificationsClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
@@ -94,11 +105,6 @@ fun SettingsScreen(
     var alertNotificationsEnabled by remember { mutableStateOf(true) }
     var deviceNotificationsEnabled by remember { mutableStateOf(true) }
     var appUpdatesEnabled by remember { mutableStateOf(true) }
-    var selectedThemeIndex by remember { mutableIntStateOf(1) } // 0: Light, 1: Dark (Default), 2: System
-
-    // Appearance preferences
-    var selectedFontSizeIndex by remember { mutableIntStateOf(1) } // 0: Small (90%), 1: Default (100%), 2: Large (115%)
-    var selectedAccentIndex by remember { mutableIntStateOf(0) } // 0: Electric Azure, 1: Cyan Glow, 2: Ocean Deep, 3: Aquamarine
 
     // Connection settings preferences
     var autoReconnectEnabled by remember { mutableStateOf(true) }
@@ -108,6 +114,7 @@ fun SettingsScreen(
     var rssiAlertEnabled by remember { mutableStateOf(false) }
 
     // Section collapse states
+    var isDataSourceExpanded by remember { mutableStateOf(true) }
     var isDeviceExpanded by remember { mutableStateOf(true) }
     var isAppearanceExpanded by remember { mutableStateOf(true) }
     var isNotificationsExpanded by remember { mutableStateOf(true) }
@@ -224,6 +231,35 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            // SECTION 0 — DATA SOURCE & THRESHOLDS (DEMO vs LIVE SUPABASE)
+            SettingsSectionCard(
+                icon = { WifiIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) },
+                title = "Data Source & Thresholds",
+                isExpanded = isDataSourceExpanded,
+                onToggleExpand = { isDataSourceExpanded = !isDataSourceExpanded }
+            ) {
+                SettingsSwitchRow(
+                    icon = { WifiIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) },
+                    title = "Demo Mode",
+                    subtitle = if (uiState.isSupabaseConfigured) {
+                        if (uiState.isDemoMode) "Simulated ESP32 stream active" else "Live Supabase Realtime active"
+                    } else {
+                        "Supabase credentials not set — using demo stream"
+                    },
+                    checked = uiState.isDemoMode,
+                    onCheckedChange = onToggleDemoMode
+                )
+                SettingsRowDivider()
+                SettingsNavigationRow(
+                    icon = { SettingsGearIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) },
+                    title = "Reset Flow Thresholds",
+                    subtitle = "Low < ${uiState.thresholds.lowFlowMaxLpm} · Normal ${uiState.thresholds.lowFlowMaxLpm}–${uiState.thresholds.normalFlowMaxLpm} · High > ${uiState.thresholds.normalFlowMaxLpm} L/min",
+                    onClick = { onUpdateThresholds(FlowThresholds()) }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
             // SECTION 1 — DEVICE
             SettingsSectionCard(
                 icon = { DeviceSensorIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) },
@@ -265,7 +301,7 @@ fun SettingsScreen(
                 // Theme Segmented Row
                 SettingsThemeSegmentedRow(
                     selectedIndex = selectedThemeIndex,
-                    onThemeSelected = { selectedThemeIndex = it }
+                    onThemeSelected = onThemeSelected
                 )
                 SettingsRowDivider()
                 SettingsNavigationRow(
@@ -395,7 +431,7 @@ fun SettingsScreen(
             ) {
                 FontSizeSheetContent(
                     selectedIndex = selectedFontSizeIndex,
-                    onSelect = { selectedFontSizeIndex = it },
+                    onSelect = onFontSizeSelected,
                     onClose = {
                         scope.launch {
                             bottomSheetState.hide()
@@ -413,7 +449,7 @@ fun SettingsScreen(
             ) {
                 ColorAccentSheetContent(
                     selectedIndex = selectedAccentIndex,
-                    onSelect = { selectedAccentIndex = it },
+                    onSelect = onAccentSelected,
                     onClose = {
                         scope.launch {
                             bottomSheetState.hide()

@@ -1,5 +1,6 @@
 package com.arnav.flowmeter
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,18 +15,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.arnav.flowmeter.branding.colors.FlowMeterColors
 import com.arnav.flowmeter.components.navigation.FloatingBottomNavBar
 import com.arnav.flowmeter.components.navigation.NavigationTab
+import com.arnav.flowmeter.data.state.FlowMeterStateHolder
 import com.arnav.flowmeter.screens.alerts.AlertsScreen
-import com.arnav.flowmeter.screens.alldata.AllDataScreen
 import com.arnav.flowmeter.screens.analytics.AnalyticsScreen
 import com.arnav.flowmeter.screens.device.DeviceScreen
 import com.arnav.flowmeter.screens.flow.FlowDetailScreen
@@ -43,7 +48,6 @@ sealed interface AppDestination {
     data class VolumeDetail(val fromTab: NavigationTab = NavigationTab.HOME) : AppDestination
     data class SessionDetail(val fromTab: NavigationTab = NavigationTab.HOME) : AppDestination
     data class DeviceHealth(val fromTab: NavigationTab = NavigationTab.HOME) : AppDestination
-    data class Telemetry(val fromTab: NavigationTab = NavigationTab.HOME) : AppDestination
     data class LiveMonitoring(val fromTab: NavigationTab = NavigationTab.HOME) : AppDestination
 }
 
@@ -52,15 +56,47 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            FlowMeterTheme {
-                FlowMeterRoot()
+            val prefs = remember { getSharedPreferences("flowmeter_appearance", Context.MODE_PRIVATE) }
+            var themeIndex by remember { mutableIntStateOf(prefs.getInt("theme_index", 1)) }
+            var fontSizeIndex by remember { mutableIntStateOf(prefs.getInt("font_size_index", 1)) }
+            var accentIndex by remember { mutableIntStateOf(prefs.getInt("accent_index", 0)) }
+
+            FlowMeterTheme(
+                themeIndex = themeIndex,
+                fontSizeIndex = fontSizeIndex,
+                accentIndex = accentIndex
+            ) {
+                FlowMeterRoot(
+                    themeIndex = themeIndex,
+                    fontSizeIndex = fontSizeIndex,
+                    accentIndex = accentIndex,
+                    onThemeChange = { idx ->
+                        themeIndex = idx
+                        prefs.edit().putInt("theme_index", idx).apply()
+                    },
+                    onFontSizeChange = { idx ->
+                        fontSizeIndex = idx
+                        prefs.edit().putInt("font_size_index", idx).apply()
+                    },
+                    onAccentChange = { idx ->
+                        accentIndex = idx
+                        prefs.edit().putInt("accent_index", idx).apply()
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-fun FlowMeterRoot() {
+fun FlowMeterRoot(
+    themeIndex: Int = 1,
+    fontSizeIndex: Int = 1,
+    accentIndex: Int = 0,
+    onThemeChange: (Int) -> Unit = {},
+    onFontSizeChange: (Int) -> Unit = {},
+    onAccentChange: (Int) -> Unit = {}
+) {
     var isSplashVisible by remember { mutableStateOf(true) }
 
     AnimatedContent(
@@ -75,13 +111,33 @@ fun FlowMeterRoot() {
                 onSplashFinished = { isSplashVisible = false }
             )
         } else {
-            FlowMeterApp()
+            FlowMeterApp(
+                themeIndex = themeIndex,
+                fontSizeIndex = fontSizeIndex,
+                accentIndex = accentIndex,
+                onThemeChange = onThemeChange,
+                onFontSizeChange = onFontSizeChange,
+                onAccentChange = onAccentChange
+            )
         }
     }
 }
 
 @Composable
-fun FlowMeterApp() {
+fun FlowMeterApp(
+    themeIndex: Int = 1,
+    fontSizeIndex: Int = 1,
+    accentIndex: Int = 0,
+    onThemeChange: (Int) -> Unit = {},
+    onFontSizeChange: (Int) -> Unit = {},
+    onAccentChange: (Int) -> Unit = {}
+) {
+    val stateHolder = remember { FlowMeterStateHolder() }
+    DisposableEffect(stateHolder) {
+        onDispose { stateHolder.dispose() }
+    }
+    val uiState by stateHolder.uiState.collectAsState()
+
     var currentDestination by remember { mutableStateOf<AppDestination>(AppDestination.MainTab(NavigationTab.HOME)) }
     var selectedTab by remember { mutableStateOf(NavigationTab.HOME) }
 
@@ -102,6 +158,7 @@ fun FlowMeterApp() {
                 is AppDestination.MainTab -> {
                     when (destination.tab) {
                         NavigationTab.HOME -> HomeScreen(
+                            uiState = uiState,
                             onNotificationsClick = {
                                 selectedTab = NavigationTab.ALERTS
                                 currentDestination = AppDestination.MainTab(NavigationTab.ALERTS)
@@ -121,12 +178,13 @@ fun FlowMeterApp() {
                             },
                             onDeviceHealthClick = {
                                 currentDestination = AppDestination.DeviceHealth(fromTab = NavigationTab.HOME)
-                            },
-                            onTelemetryClick = {
-                                currentDestination = AppDestination.Telemetry(fromTab = NavigationTab.HOME)
                             }
                         )
                         NavigationTab.ANALYTICS -> AnalyticsScreen(
+                            uiState = uiState,
+                            onSelectTimeRange = { stateHolder.selectAnalyticsTimeRange(it) },
+                            onSelectCustomRange = { start, end -> stateHolder.setCustomDateRange(start, end) },
+                            onSelectSession = { stateHolder.selectSession(it) },
                             onNotificationsClick = {
                                 selectedTab = NavigationTab.ALERTS
                                 currentDestination = AppDestination.MainTab(NavigationTab.ALERTS)
@@ -134,21 +192,10 @@ fun FlowMeterApp() {
                             onSettingsClick = {
                                 selectedTab = NavigationTab.SETTINGS
                                 currentDestination = AppDestination.MainTab(NavigationTab.SETTINGS)
-                            },
-                            onFlowDetailClick = {
-                                currentDestination = AppDestination.FlowDetail(fromTab = NavigationTab.ANALYTICS)
-                            },
-                            onVolumeDetailClick = {
-                                currentDestination = AppDestination.VolumeDetail(fromTab = NavigationTab.ANALYTICS)
-                            },
-                            onSessionDetailClick = {
-                                currentDestination = AppDestination.SessionDetail(fromTab = NavigationTab.ANALYTICS)
-                            },
-                            onTelemetryClick = {
-                                currentDestination = AppDestination.Telemetry(fromTab = NavigationTab.ANALYTICS)
                             }
                         )
                         NavigationTab.ALERTS -> AlertsScreen(
+                            uiState = uiState,
                             onNotificationsClick = {
                                 selectedTab = NavigationTab.ALERTS
                                 currentDestination = AppDestination.MainTab(NavigationTab.ALERTS)
@@ -156,12 +203,18 @@ fun FlowMeterApp() {
                             onSettingsClick = {
                                 selectedTab = NavigationTab.SETTINGS
                                 currentDestination = AppDestination.MainTab(NavigationTab.SETTINGS)
-                            },
-                            onViewTelemetryClick = {
-                                currentDestination = AppDestination.Telemetry(fromTab = NavigationTab.ALERTS)
                             }
                         )
                         NavigationTab.SETTINGS -> SettingsScreen(
+                            uiState = uiState,
+                            selectedThemeIndex = themeIndex,
+                            selectedFontSizeIndex = fontSizeIndex,
+                            selectedAccentIndex = accentIndex,
+                            onThemeSelected = onThemeChange,
+                            onFontSizeSelected = onFontSizeChange,
+                            onAccentSelected = onAccentChange,
+                            onToggleDemoMode = { stateHolder.setDemoMode(it) },
+                            onUpdateThresholds = { stateHolder.updateThresholds(it) },
                             onNotificationsClick = {
                                 selectedTab = NavigationTab.ALERTS
                                 currentDestination = AppDestination.MainTab(NavigationTab.ALERTS)
@@ -182,9 +235,6 @@ fun FlowMeterApp() {
                 is AppDestination.FlowDetail -> FlowDetailScreen(
                     onBackClick = {
                         currentDestination = AppDestination.MainTab(destination.fromTab)
-                    },
-                    onViewTelemetryClick = {
-                        currentDestination = AppDestination.Telemetry(fromTab = destination.fromTab)
                     }
                 )
                 is AppDestination.VolumeDetail -> VolumeDetailScreen(
@@ -193,33 +243,20 @@ fun FlowMeterApp() {
                     },
                     onViewSessionsClick = {
                         currentDestination = AppDestination.SessionDetail(fromTab = destination.fromTab)
-                    },
-                    onViewTelemetryClick = {
-                        currentDestination = AppDestination.Telemetry(fromTab = destination.fromTab)
                     }
                 )
                 is AppDestination.SessionDetail -> SessionDetailScreen(
                     onBackClick = {
                         currentDestination = AppDestination.MainTab(destination.fromTab)
-                    },
-                    onViewTelemetryClick = {
-                        currentDestination = AppDestination.Telemetry(fromTab = destination.fromTab)
                     }
                 )
                 is AppDestination.DeviceHealth -> DeviceScreen(
+                    uiState = uiState,
                     onBackClick = {
                         currentDestination = AppDestination.MainTab(destination.fromTab)
                     },
-                    onConnectClick = {
-                        /* Ready for future BLE pairing */
-                    },
-                    onViewAllDataClick = {
-                        currentDestination = AppDestination.Telemetry(fromTab = destination.fromTab)
-                    }
-                )
-                is AppDestination.Telemetry -> AllDataScreen(
-                    onBackClick = {
-                        currentDestination = AppDestination.MainTab(destination.fromTab)
+                    onRefreshClick = {
+                        stateHolder.refreshNow()
                     }
                 )
                 is AppDestination.LiveMonitoring -> LiveMonitoringScreen(

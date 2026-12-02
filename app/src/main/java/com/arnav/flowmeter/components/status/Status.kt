@@ -1,13 +1,24 @@
 package com.arnav.flowmeter.components.status
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,24 +45,53 @@ enum class TelemetryDataType(
 @Composable
 fun StatusChip(
     text: String = "Waiting for data",
+    accentColor: Color = FlowMeterColors.StatusWaitingText,
+    showPulseDot: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val dotAlpha = if (showPulseDot) {
+        val transition = rememberInfiniteTransition(label = "status_pulse")
+        val alpha by transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "dot_alpha"
+        )
+        alpha
+    } else {
+        1f
+    }
+
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(FlowMeterColors.StatusWaitingBg)
+            .clip(RoundedCornerShape(14.dp))
+            .background(accentColor.copy(alpha = 0.14f))
             .border(
                 width = 1.dp,
-                color = FlowMeterColors.StatusWaitingBorder,
-                shape = RoundedCornerShape(12.dp)
+                color = accentColor.copy(alpha = 0.38f),
+                shape = RoundedCornerShape(14.dp)
             )
             .padding(horizontal = 10.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = text,
-            style = FlowMeterTypography.StatusBadgeText
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (showPulseDot) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(accentColor.copy(alpha = dotAlpha))
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(
+                text = text,
+                style = FlowMeterTypography.StatusBadgeText.copy(color = accentColor)
+            )
+        }
     }
 }
 

@@ -46,8 +46,7 @@ import com.arnav.flowmeter.components.waves.HeaderAtmosphericWaves
 fun VolumeDetailScreen(
     modifier: Modifier = Modifier,
     onBackClick: () -> Unit = {},
-    onViewSessionsClick: () -> Unit = {},
-    onViewTelemetryClick: () -> Unit = {}
+    onViewSessionsClick: () -> Unit = {}
 ) {
     BackHandler(onBack = onBackClick)
     val scrollState = rememberScrollState()
@@ -267,22 +266,11 @@ fun VolumeDetailScreen(
             Spacer(modifier = Modifier.height(18.dp))
 
             // 7. ACTIONS
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                PrimaryActionButton(
-                    text = "View Sessions",
-                    onClick = onViewSessionsClick,
-                    modifier = Modifier.weight(1f)
-                )
-
-                PrimaryActionButton(
-                    text = "Raw Telemetry",
-                    onClick = onViewTelemetryClick,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            PrimaryActionButton(
+                text = "View Sessions",
+                onClick = onViewSessionsClick,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

@@ -202,7 +202,9 @@ fun CircularFlowGauge(
     modifier: Modifier = Modifier,
     size: Dp = 160.dp,
     value: String = "—",
-    unit: String = "L/min"
+    unit: String = "L/min",
+    progressFraction: Float = 0f,
+    accentColor: Color = FlowMeterColors.CyanAccent
 ) {
     Box(
         modifier = modifier.size(size),
@@ -231,6 +233,21 @@ fun CircularFlowGauge(
                 style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
             )
 
+            val clamped = progressFraction.coerceIn(0f, 1f)
+            if (clamped > 0f) {
+                drawArc(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(FlowMeterColors.ElectricBlue, accentColor)
+                    ),
+                    startAngle = 140f,
+                    sweepAngle = 260f * clamped,
+                    useCenter = false,
+                    topLeft = Offset(center.x - radius, center.y - radius),
+                    size = Size(radius * 2, radius * 2),
+                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+
             val totalTicks = 40
             val startAngle = 140.0
             val sweepAngle = 260.0
@@ -242,7 +259,13 @@ fun CircularFlowGauge(
 
                 val tickLength = if (i % 5 == 0) 10.dp.toPx() else 6.dp.toPx()
                 val tickWidth = if (i % 5 == 0) 1.8.dp.toPx() else 1.dp.toPx()
-                val tickAlpha = if (i % 5 == 0) 0.80f else 0.40f
+                val isLit = (i.toFloat() / (totalTicks - 1)) <= clamped
+                val tickAlpha = when {
+                    isLit && i % 5 == 0 -> 0.95f
+                    isLit -> 0.70f
+                    i % 5 == 0 -> 0.45f
+                    else -> 0.22f
+                }
 
                 val innerRadius = radius - 5.dp.toPx() - tickLength
                 val outerRadius = radius - 5.dp.toPx()
@@ -253,7 +276,7 @@ fun CircularFlowGauge(
                 val endY = (center.y + outerRadius * sin(currentAngleRad)).toFloat()
 
                 drawLine(
-                    color = FlowMeterColors.CyanAccent.copy(alpha = tickAlpha),
+                    color = (if (isLit) accentColor else FlowMeterColors.CyanAccent).copy(alpha = tickAlpha),
                     start = Offset(startX, startY),
                     end = Offset(endX, endY),
                     strokeWidth = tickWidth,
@@ -267,7 +290,10 @@ fun CircularFlowGauge(
         ) {
             Text(
                 text = value,
-                style = FlowMeterTypography.MetricPlaceholderLarge.copy(fontSize = 38.sp)
+                style = FlowMeterTypography.MetricPlaceholderLarge.copy(
+                    fontSize = 36.sp,
+                    fontFeatureSettings = "tnum"
+                )
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
@@ -328,6 +354,12 @@ fun DateDropdownChip(
 @Composable
 fun CurrentFlowCard(
     modifier: Modifier = Modifier,
+    flowValueText: String = "—",
+    statusText: String = "Waiting for data",
+    statusColor: Color = FlowMeterColors.StatusWaitingText,
+    showPulseDot: Boolean = false,
+    gaugeProgress: Float = 0f,
+    footerText: String = "No live data available",
     onClick: () -> Unit = {}
 ) {
     FlowMeterCard(
@@ -353,7 +385,7 @@ fun CurrentFlowCard(
                             .background(FlowMeterColors.DarkBlueIconBg),
                         contentAlignment = Alignment.Center
                     ) {
-                        FlowWavesIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent)
+                        FlowWavesIcon(size = 18.dp, tint = statusColor)
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
@@ -371,7 +403,11 @@ fun CurrentFlowCard(
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    StatusChip(text = "Waiting for data")
+                    StatusChip(
+                        text = statusText,
+                        accentColor = statusColor,
+                        showPulseDot = showPulseDot
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                     ChevronRightIcon(size = 14.dp, tint = FlowMeterColors.TextSecondary)
                 }
@@ -383,7 +419,13 @@ fun CurrentFlowCard(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                CircularFlowGauge(size = 160.dp)
+                CircularFlowGauge(
+                    size = 160.dp,
+                    value = flowValueText,
+                    unit = "L/min",
+                    progressFraction = gaugeProgress,
+                    accentColor = statusColor
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -393,7 +435,7 @@ fun CurrentFlowCard(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "No live data available",
+                    text = footerText,
                     style = FlowMeterTypography.CardFooterText.copy(
                         color = FlowMeterColors.TextPrimary,
                         fontSize = 13.sp
@@ -401,7 +443,7 @@ fun CurrentFlowCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Tap to view flow dynamics & statistics",
+                    text = "Tap to view flow dynamics & thresholds",
                     style = FlowMeterTypography.CardFooterText.copy(
                         color = FlowMeterColors.CyanAccent,
                         fontSize = 11.sp
@@ -706,6 +748,9 @@ fun EmptyChartCard(
 @Composable
 fun TotalRuntimeCard(
     modifier: Modifier = Modifier,
+    durationText: String = "—",
+    unitText: String = "",
+    subtitleText: String = "Monitoring session duration",
     onClick: (() -> Unit)? = null
 ) {
     FlowMeterCard(
@@ -719,7 +764,8 @@ fun TotalRuntimeCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
             ) {
                 Box(
                     modifier = Modifier
@@ -734,14 +780,14 @@ fun TotalRuntimeCard(
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "Runtime & Sessions",
+                            text = "Session Duration",
                             style = FlowMeterTypography.CardHeaderTitle
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         TelemetryTagChip(type = TelemetryDataType.CALCULATED)
                     }
                     Text(
-                        text = "Session activity & duration",
+                        text = subtitleText,
                         style = FlowMeterTypography.CardFooterText.copy(fontSize = 11.sp)
                     )
                 }
@@ -751,14 +797,16 @@ fun TotalRuntimeCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "—",
+                    text = durationText,
                     style = FlowMeterTypography.MetricPlaceholderMedium.copy(fontSize = 20.sp)
                 )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "Hrs",
-                    style = FlowMeterTypography.UnitLabel
-                )
+                if (unitText.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = unitText,
+                        style = FlowMeterTypography.UnitLabel
+                    )
+                }
                 if (onClick != null) {
                     Spacer(modifier = Modifier.width(6.dp))
                     ChevronRightIcon(size = 14.dp, tint = FlowMeterColors.TextSecondary)
@@ -774,11 +822,17 @@ fun TotalRuntimeCard(
 @Composable
 fun DeviceConnectionCard(
     modifier: Modifier = Modifier,
+    deviceTitle: String = "No device connected",
+    statusSubtitle: String = "Connect your FlowMeter hardware to start live telemetry.",
+    statusBadgeText: String = "Offline",
+    statusBadgeColor: Color = FlowMeterColors.TextSecondary,
+    actionLabel: String? = "Details",
     onConnectClick: () -> Unit = {}
 ) {
     FlowMeterCard(
         modifier = modifier.fillMaxWidth(),
-        cornerRadius = 20.dp
+        cornerRadius = 20.dp,
+        onClick = onConnectClick
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -796,30 +850,33 @@ fun DeviceConnectionCard(
                         .background(FlowMeterColors.DarkBlueIconBg),
                     contentAlignment = Alignment.Center
                 ) {
-                    DeviceSensorIcon(size = 20.dp, tint = FlowMeterColors.CyanAccent)
+                    DeviceSensorIcon(size = 20.dp, tint = statusBadgeColor)
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "No device connected",
-                            style = FlowMeterTypography.CardHeaderTitle.copy(fontSize = 14.sp)
+                            text = deviceTitle,
+                            style = FlowMeterTypography.CardHeaderTitle.copy(fontSize = 14.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        TelemetryTagChip(type = TelemetryDataType.DEVICE)
+                        StatusChip(text = statusBadgeText, accentColor = statusBadgeColor)
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Connect your FlowMeter hardware to start live telemetry.",
+                        text = statusSubtitle,
                         style = FlowMeterTypography.CardFooterText.copy(fontSize = 11.sp),
                         lineHeight = 15.sp
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
-
-            ConnectButton(onClick = onConnectClick)
+            if (actionLabel != null) {
+                Spacer(modifier = Modifier.width(10.dp))
+                ChevronRightIcon(size = 14.dp, tint = FlowMeterColors.TextSecondary)
+            }
         }
     }
 }

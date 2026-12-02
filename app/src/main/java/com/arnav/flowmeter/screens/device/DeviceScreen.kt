@@ -26,36 +26,47 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arnav.flowmeter.branding.colors.FlowMeterColors
 import com.arnav.flowmeter.branding.typography.FlowMeterTypography
 import com.arnav.flowmeter.components.buttons.CircularIconButton
-import com.arnav.flowmeter.components.buttons.PrimaryActionButton
 import com.arnav.flowmeter.components.cards.DeviceConnectionCard
 import com.arnav.flowmeter.components.cards.FlowMeterCard
 import com.arnav.flowmeter.components.cards.TelemetryRegisterRow
 import com.arnav.flowmeter.components.cards.TelemetryRowDivider
 import com.arnav.flowmeter.components.icons.ChevronLeftIcon
 import com.arnav.flowmeter.components.icons.ChevronRightIcon
-import com.arnav.flowmeter.components.icons.DeviceSensorIcon
 import com.arnav.flowmeter.components.icons.HistoryIcon
 import com.arnav.flowmeter.components.icons.InfoSquareIcon
-import com.arnav.flowmeter.components.icons.ShieldSecurityIcon
 import com.arnav.flowmeter.components.icons.WifiIcon
 import com.arnav.flowmeter.components.status.TelemetryDataType
 import com.arnav.flowmeter.components.status.TelemetryTagChip
 import com.arnav.flowmeter.components.waves.HeaderAtmosphericWaves
+import com.arnav.flowmeter.data.domain.FlowClassifier
+import com.arnav.flowmeter.data.model.ConnectionState
+import com.arnav.flowmeter.data.state.FlowMeterUiState
 
 @Composable
 fun DeviceScreen(
+    uiState: FlowMeterUiState = FlowMeterUiState(),
     modifier: Modifier = Modifier,
     onBackClick: () -> Unit = {},
-    onConnectClick: () -> Unit = {},
-    onViewAllDataClick: () -> Unit = {}
+    onRefreshClick: () -> Unit = {}
 ) {
     BackHandler(onBack = onBackClick)
     val scrollState = rememberScrollState()
+    val latest = uiState.latestReading
+    val device = uiState.device
+
+    val badgeColor = when (uiState.connectionState) {
+        ConnectionState.CONNECTED_RECEIVING -> Color(0xFF34D399)
+        ConnectionState.CONNECTED_NO_FLOW -> FlowMeterColors.CyanAccent
+        ConnectionState.STALE_DATA -> Color(0xFFFBBF24)
+        ConnectionState.DISCONNECTED, ConnectionState.DATABASE_ERROR -> Color(0xFFF43F5E)
+        else -> FlowMeterColors.TextSecondary
+    }
 
     Box(
         modifier = modifier
@@ -68,11 +79,10 @@ fun DeviceScreen(
                 .statusBarsPadding()
                 .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 150.dp) // Clearance for floating bottom navigation
+                .padding(bottom = 150.dp)
         ) {
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 1. TOP HEADER WITH BACK BUTTON
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -86,38 +96,37 @@ fun DeviceScreen(
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "Device Health",
+                            text = "Device Status",
                             style = FlowMeterTypography.GreetingName.copy(fontSize = 22.sp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         TelemetryTagChip(type = TelemetryDataType.DEVICE)
                     }
                     Text(
-                        text = "Hardware state, sensor health & link quality",
+                        text = "ESP32 Wi-Fi & Supabase telemetry link",
                         style = FlowMeterTypography.GreetingSubtext
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-
-            // 2. ATMOSPHERIC FLOWING WAVE
-            HeaderAtmosphericWaves(
-                modifier = Modifier.fillMaxWidth(),
-                height = 28.dp
-            )
-
+            HeaderAtmosphericWaves(modifier = Modifier.fillMaxWidth(), height = 28.dp)
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 3. MAIN DEVICE CONNECTION CARD
             DeviceConnectionCard(
-                modifier = Modifier.fillMaxWidth(),
-                onConnectClick = onConnectClick
+                deviceTitle = device?.deviceName ?: "ESP32 FlowMeter",
+                statusSubtitle = if (uiState.isMonitoringActive) {
+                    "Monitoring Active · ${device?.location ?: "Unassigned"}"
+                } else {
+                    "Monitoring Inactive · ${uiState.connectionState.label}"
+                },
+                statusBadgeText = uiState.connectionState.label,
+                statusBadgeColor = badgeColor,
+                onConnectClick = onRefreshClick
             )
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 4. DEVICE HARDWARE SPECIFICATIONS
             FlowMeterCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -136,72 +145,36 @@ fun DeviceScreen(
                                 InfoSquareIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent)
                             }
                             Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "Device System Information",
-                                style = FlowMeterTypography.CardHeaderTitle
-                            )
+                            Text(text = "Device Identity", style = FlowMeterTypography.CardHeaderTitle)
                         }
-
                         TelemetryTagChip(type = TelemetryDataType.DEVICE)
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
-
-                    TelemetryRegisterRow(label = "Hardware Model", value = "FlowMeter Core-1", tag = TelemetryDataType.DEVICE)
+                    TelemetryRegisterRow(label = "Device Name", value = device?.deviceName ?: "—", tag = TelemetryDataType.DEVICE)
                     TelemetryRowDivider()
-                    TelemetryRegisterRow(label = "Device UUID", value = "—", tag = TelemetryDataType.DEVICE)
+                    TelemetryRegisterRow(label = "Location", value = device?.location ?: "—", tag = TelemetryDataType.DEVICE)
                     TelemetryRowDivider()
-                    TelemetryRegisterRow(label = "Firmware Version", value = "—", tag = TelemetryDataType.DEVICE)
+                    TelemetryRegisterRow(
+                        label = "Device UUID",
+                        value = device?.deviceId?.take(18)?.plus("…") ?: "—",
+                        tag = TelemetryDataType.DEVICE
+                    )
                     TelemetryRowDivider()
-                    TelemetryRegisterRow(label = "System Uptime", value = "—", tag = TelemetryDataType.DEVICE)
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(label = "Battery Level", value = "—", unit = "%", tag = TelemetryDataType.DEVICE)
+                    TelemetryRegisterRow(
+                        label = "Enabled in DB",
+                        value = when (device?.status) {
+                            true -> "Active"
+                            false -> "Inactive"
+                            null -> "—"
+                        },
+                        tag = TelemetryDataType.DEVICE
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 5. SENSOR TRANSDUCER HEALTH STATUS
-            FlowMeterCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(FlowMeterColors.DarkBlueIconBg),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                DeviceSensorIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent)
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "Sensor Transducers",
-                                style = FlowMeterTypography.CardHeaderTitle
-                            )
-                        }
-
-                        TelemetryTagChip(type = TelemetryDataType.MEASURED)
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    TelemetryRegisterRow(label = "Flow Sensor (Hall/Pulse)", value = "Waiting for connection", tag = TelemetryDataType.MEASURED)
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(label = "Fluid Temperature Sensor", value = "—", unit = "°C", tag = TelemetryDataType.MEASURED)
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(label = "Line Pressure Transducer", value = "—", unit = "bar", tag = TelemetryDataType.MEASURED)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 6. CONNECTIVITY & LINK DIAGNOSTICS
             FlowMeterCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -220,72 +193,30 @@ fun DeviceScreen(
                                 WifiIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent)
                             }
                             Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "Wireless Link Quality",
-                                style = FlowMeterTypography.CardHeaderTitle
-                            )
+                            Text(text = "Connectivity & Timing", style = FlowMeterTypography.CardHeaderTitle)
                         }
-
                         TelemetryTagChip(type = TelemetryDataType.QUALITY)
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
-
-                    TelemetryRegisterRow(label = "BLE Signal (RSSI)", value = "—", unit = "dBm", tag = TelemetryDataType.QUALITY)
+                    TelemetryRegisterRow(
+                        label = "Connection State",
+                        value = uiState.connectionState.label,
+                        tag = TelemetryDataType.QUALITY
+                    )
                     TelemetryRowDivider()
-                    TelemetryRegisterRow(label = "Last Valid Handshake", value = "—", tag = TelemetryDataType.QUALITY)
+                    TelemetryRegisterRow(
+                        label = "Last Data Received",
+                        value = latest?.let { FlowClassifier.formatLocalFullDateTime(it.timestampUtcMillis) } ?: "—",
+                        tag = TelemetryDataType.QUALITY
+                    )
                     TelemetryRowDivider()
-                    TelemetryRegisterRow(label = "Packet Error Rate", value = "0.0%", tag = TelemetryDataType.QUALITY)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 7. VIEW RAW TELEMETRY & REGISTERS ACTION
-            FlowMeterCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = ripple(color = FlowMeterColors.CyanAccent.copy(alpha = 0.2f)),
-                        onClick = onViewAllDataClick
-                    ),
-                cornerRadius = 20.dp
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(FlowMeterColors.DarkBlueIconBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            HistoryIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent)
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = "Telemetry & Research Registers",
-                                style = FlowMeterTypography.CardHeaderTitle.copy(fontSize = 14.sp)
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Inspect raw sensor pulses, registers & packet logs",
-                                style = FlowMeterTypography.CardFooterText.copy(fontSize = 11.sp),
-                                color = FlowMeterColors.TextSecondary
-                            )
-                        }
-                    }
-
-                    ChevronRightIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent)
+                    TelemetryRegisterRow(
+                        label = "Stale Timeout",
+                        value = uiState.thresholds.staleTimeoutSeconds.toString(),
+                        unit = "s",
+                        tag = TelemetryDataType.DEVICE
+                    )
                 }
             }
         }

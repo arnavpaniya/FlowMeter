@@ -49,8 +49,7 @@ import com.arnav.flowmeter.components.waves.HeaderAtmosphericWaves
 @Composable
 fun FlowDetailScreen(
     modifier: Modifier = Modifier,
-    onBackClick: () -> Unit = {},
-    onViewTelemetryClick: () -> Unit = {}
+    onBackClick: () -> Unit = {}
 ) {
     BackHandler(onBack = onBackClick)
     val scrollState = rememberScrollState()
@@ -284,15 +283,6 @@ fun FlowDetailScreen(
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // 7. DEEP TELEMETRY ACCESS BUTTON
-            PrimaryActionButton(
-                text = "View Raw Telemetry Registers",
-                onClick = onViewTelemetryClick,
-                modifier = Modifier.fillMaxWidth()
-            )
         }
     }
 }
