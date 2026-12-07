@@ -220,21 +220,29 @@ class SupabaseClient {
         val timestampIso = obj.optString("timestamp").takeIf { it.isNotBlank() } ?: return null
         val tsMillis = FlowClassifier.parseUtcTimestampMillis(timestampIso) ?: return null
 
-        if (!flowRate.isFinite() || flowRate < 0.0) return null
+        if (!flowRate.isFinite()) return null
         if (!totalVolume.isFinite() || totalVolume < 0.0) return null
         if (pulseCount < 0) return null
 
-        val freq = if (obj.has("pulse_frequency") && !obj.isNull("pulse_frequency")) {
-            obj.optDouble("pulse_frequency", Double.NaN).takeIf { it.isFinite() && it >= 0.0 }
-        } else null
+        val freq = optFiniteDouble(obj, "pulse_frequency")?.takeIf { it >= 0.0 }
+        val interval = optFiniteDouble(obj, "sampling_interval")?.takeIf { it > 0.0 }
+        val calFactor = optFiniteDouble(obj, "calibration_factor")?.takeIf { it > 0.0 }
 
-        val interval = if (obj.has("sampling_interval") && !obj.isNull("sampling_interval")) {
-            obj.optDouble("sampling_interval", Double.NaN).takeIf { it.isFinite() && it > 0.0 }
-        } else null
+        val rssi = optIntNullable(obj, "rssi") ?: optIntNullable(obj, "rssi_dbm")
+        val supplyVoltage = (optFiniteDouble(obj, "supply_voltage") ?: optFiniteDouble(obj, "supply_voltage_v"))
+            ?.takeIf { it >= 0.0 }
+        val battery = (optIntNullable(obj, "battery_level") ?: optIntNullable(obj, "battery_percent"))
+            ?.coerceIn(0, 100)
+        val uptime = optLongNullable(obj, "uptime_sec")?.takeIf { it >= 0L }
+        val firmware = optStringNullable(obj, "firmware_version")
 
-        val calFactor = if (obj.has("calibration_factor") && !obj.isNull("calibration_factor")) {
-            obj.optDouble("calibration_factor", Double.NaN).takeIf { it.isFinite() && it > 0.0 }
-        } else null
+        val waterTemp = optFiniteDouble(obj, "water_temp_c")
+        val waterPressure = optFiniteDouble(obj, "water_pressure_bar")?.takeIf { it >= 0.0 }
+        val turbidity = optFiniteDouble(obj, "turbidity_ntu")?.takeIf { it >= 0.0 }
+        val ph = optFiniteDouble(obj, "ph_level")?.takeIf { it in 0.0..14.0 }
+        val tds = optFiniteDouble(obj, "tds_ppm")?.takeIf { it >= 0.0 }
+        val ec = optFiniteDouble(obj, "ec_us_cm")?.takeIf { it >= 0.0 }
+        val direction = optStringNullable(obj, "flow_direction")
 
         return SensorReading(
             id = if (id >= 0L) id else tsMillis,
@@ -246,7 +254,49 @@ class SupabaseClient {
             timestampIso = timestampIso,
             pulseFrequencyHz = freq,
             samplingIntervalSec = interval,
-            calibrationFactor = calFactor
+            calibrationFactor = calFactor,
+            rssiDbm = rssi,
+            supplyVoltageV = supplyVoltage,
+            batteryPercent = battery,
+            uptimeSec = uptime,
+            firmwareVersion = firmware,
+            waterTempC = waterTemp,
+            waterPressureBar = waterPressure,
+            turbidityNtu = turbidity,
+            phLevel = ph,
+            tdsPpm = tds,
+            ecUsCm = ec,
+            flowDirection = direction
         )
+    }
+
+    private fun optFiniteDouble(obj: JSONObject, key: String): Double? {
+        if (!obj.has(key) || obj.isNull(key)) return null
+        return obj.optDouble(key, Double.NaN).takeIf { it.isFinite() }
+    }
+
+    private fun optIntNullable(obj: JSONObject, key: String): Int? {
+        if (!obj.has(key) || obj.isNull(key)) return null
+        val raw = obj.opt(key)
+        return when (raw) {
+            is Number -> raw.toInt()
+            is String -> raw.trim().toIntOrNull()
+            else -> null
+        }
+    }
+
+    private fun optLongNullable(obj: JSONObject, key: String): Long? {
+        if (!obj.has(key) || obj.isNull(key)) return null
+        val raw = obj.opt(key)
+        return when (raw) {
+            is Number -> raw.toLong()
+            is String -> raw.trim().toLongOrNull()
+            else -> null
+        }
+    }
+
+    private fun optStringNullable(obj: JSONObject, key: String): String? {
+        if (!obj.has(key) || obj.isNull(key)) return null
+        return obj.optString(key).trim().takeIf { it.isNotEmpty() }
     }
 }

@@ -213,7 +213,6 @@ fun FlowMeterApp(
                             onThemeSelected = onThemeChange,
                             onFontSizeSelected = onFontSizeChange,
                             onAccentSelected = onAccentChange,
-                            onToggleDemoMode = { stateHolder.setDemoMode(it) },
                             onUpdateThresholds = { stateHolder.updateThresholds(it) },
                             onNotificationsClick = {
                                 selectedTab = NavigationTab.ALERTS

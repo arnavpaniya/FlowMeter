@@ -47,7 +47,6 @@ import com.arnav.flowmeter.components.icons.FlowWavesIcon
 import com.arnav.flowmeter.components.icons.SettingsGearIcon
 import com.arnav.flowmeter.components.icons.TrendingFlowIcon
 import com.arnav.flowmeter.components.icons.WaterDropIcon
-import com.arnav.flowmeter.components.status.StatusChip
 import com.arnav.flowmeter.components.status.TelemetryDataType
 import com.arnav.flowmeter.components.status.TelemetryTagChip
 import com.arnav.flowmeter.components.waves.HeaderAtmosphericWaves
@@ -137,7 +136,7 @@ fun HomeScreen(
         ) {
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 1. TOP HEADER: Logo + Mode Pill + Action Controls
+            // 1. TOP HEADER: Logo + Action Controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -150,13 +149,6 @@ fun HomeScreen(
                         text = "FlowMeter",
                         style = FlowMeterTypography.AppBrandTitle
                     )
-                    if (uiState.isDemoMode) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        StatusChip(
-                            text = "DEMO",
-                            accentColor = Color(0xFFFBBF24)
-                        )
-                    }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -1,6 +1,5 @@
 package com.arnav.flowmeter.data.state
 
-import com.arnav.flowmeter.data.demo.DemoSensorDataSource
 import com.arnav.flowmeter.data.domain.FlowClassifier
 import com.arnav.flowmeter.data.model.AnalyticsTimeRange
 import com.arnav.flowmeter.data.model.ConnectionState
@@ -24,7 +23,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class FlowMeterUiState(
-    val isDemoMode: Boolean = true,
     val isSupabaseConfigured: Boolean = false,
     val isLoading: Boolean = true,
     val databaseError: String? = null,
@@ -68,30 +66,23 @@ class FlowMeterStateHolder(
 
     private val _uiState = MutableStateFlow(
         FlowMeterUiState(
-            isDemoMode = !repository.isSupabaseConfigured,
             isSupabaseConfigured = repository.isSupabaseConfigured
         )
     )
     val uiState: StateFlow<FlowMeterUiState> = _uiState.asStateFlow()
 
-    private var liveLoopJob: Job? = null
     private var realtimeCollectJob: Job? = null
     private var stalenessTickerJob: Job? = null
 
     init {
         startStalenessTicker()
-        if (_uiState.value.isDemoMode) {
-            startDemoMode()
-        } else {
-            startLiveSupabaseMode()
-        }
+        startLiveOrReportUnconfigured()
     }
 
-    fun setDemoMode(enabled: Boolean) {
-        if (!enabled && !repository.isSupabaseConfigured) {
+    private fun startLiveOrReportUnconfigured() {
+        if (!repository.isSupabaseConfigured) {
             _uiState.update {
                 it.copy(
-                    isDemoMode = false,
                     isLoading = false,
                     databaseError = "Supabase credentials not configured (SUPABASE_URL / SUPABASE_ANON_KEY).",
                     connectionState = ConnectionState.DATABASE_ERROR
@@ -100,12 +91,7 @@ class FlowMeterStateHolder(
             stopAllStreams()
             return
         }
-        _uiState.update { it.copy(isDemoMode = enabled, databaseError = null) }
-        if (enabled) {
-            startDemoMode()
-        } else {
-            startLiveSupabaseMode()
-        }
+        startLiveSupabaseMode()
     }
 
     fun updateThresholds(newThresholds: FlowThresholds) {
@@ -150,7 +136,7 @@ class FlowMeterStateHolder(
                 selectedSessionId = sessions.firstOrNull()?.id
             )
         }
-        if (!_uiState.value.isDemoMode && repository.isSupabaseConfigured) {
+        if (repository.isSupabaseConfigured) {
             refreshHistoricalFromSupabase()
         }
     }
@@ -175,7 +161,7 @@ class FlowMeterStateHolder(
                 selectedSessionId = sessions.firstOrNull()?.id
             )
         }
-        if (!_uiState.value.isDemoMode && repository.isSupabaseConfigured) {
+        if (repository.isSupabaseConfigured) {
             refreshHistoricalFromSupabase()
         }
     }
@@ -185,11 +171,7 @@ class FlowMeterStateHolder(
     }
 
     fun refreshNow() {
-        if (_uiState.value.isDemoMode) {
-            startDemoMode()
-        } else {
-            startLiveSupabaseMode()
-        }
+        startLiveOrReportUnconfigured()
     }
 
     fun buildCsvExport(readings: List<SensorReading> = _uiState.value.filteredAnalyticsReadings): String {
@@ -211,35 +193,9 @@ class FlowMeterStateHolder(
     }
 
     private fun stopAllStreams() {
-        liveLoopJob?.cancel()
-        liveLoopJob = null
         realtimeCollectJob?.cancel()
         realtimeCollectJob = null
         repository.stopRealtime()
-    }
-
-    private fun startDemoMode() {
-        stopAllStreams()
-        val now = System.currentTimeMillis()
-        val history = DemoSensorDataSource.generateHistoricalReadings(now)
-        _uiState.update { state ->
-            state.copy(
-                isLoading = false,
-                databaseError = null,
-                device = DemoSensorDataSource.demoDevice,
-                historicalReadings = history,
-                liveReadings = history.takeLast(30)
-            )
-        }
-        history.lastOrNull()?.let { ingestReading(it) }
-
-        liveLoopJob = scope.launch {
-            while (isActive) {
-                delay(2_000L)
-                val next = DemoSensorDataSource.nextLiveReading(System.currentTimeMillis())
-                ingestReading(next)
-            }
-        }
     }
 
     private fun startLiveSupabaseMode() {

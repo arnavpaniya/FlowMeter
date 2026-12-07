@@ -90,7 +90,6 @@ fun SettingsScreen(
     onThemeSelected: (Int) -> Unit = {},
     onFontSizeSelected: (Int) -> Unit = {},
     onAccentSelected: (Int) -> Unit = {},
-    onToggleDemoMode: (Boolean) -> Unit = {},
     onUpdateThresholds: (FlowThresholds) -> Unit = {},
     modifier: Modifier = Modifier,
     onNotificationsClick: () -> Unit = {},
@@ -231,25 +230,13 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // SECTION 0 — DATA SOURCE & THRESHOLDS (DEMO vs LIVE SUPABASE)
+            // SECTION 0 — FLOW THRESHOLDS
             SettingsSectionCard(
-                icon = { WifiIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) },
-                title = "Data Source & Thresholds",
+                icon = { SettingsGearIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) },
+                title = "Flow Thresholds",
                 isExpanded = isDataSourceExpanded,
                 onToggleExpand = { isDataSourceExpanded = !isDataSourceExpanded }
             ) {
-                SettingsSwitchRow(
-                    icon = { WifiIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) },
-                    title = "Demo Mode",
-                    subtitle = if (uiState.isSupabaseConfigured) {
-                        if (uiState.isDemoMode) "Simulated ESP32 stream active" else "Live Supabase Realtime active"
-                    } else {
-                        "Supabase credentials not set — using demo stream"
-                    },
-                    checked = uiState.isDemoMode,
-                    onCheckedChange = onToggleDemoMode
-                )
-                SettingsRowDivider()
                 SettingsNavigationRow(
                     icon = { SettingsGearIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) },
                     title = "Reset Flow Thresholds",
