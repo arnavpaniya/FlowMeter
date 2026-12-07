@@ -77,6 +77,7 @@ import com.arnav.flowmeter.components.icons.SunThemeIcon
 import com.arnav.flowmeter.components.icons.WifiIcon
 import com.arnav.flowmeter.components.waves.HeaderAtmosphericWaves
 import com.arnav.flowmeter.data.model.FlowThresholds
+import com.arnav.flowmeter.data.model.FlowUnit
 import com.arnav.flowmeter.data.state.FlowMeterUiState
 import kotlinx.coroutines.launch
 
@@ -91,6 +92,8 @@ fun SettingsScreen(
     onFontSizeSelected: (Int) -> Unit = {},
     onAccentSelected: (Int) -> Unit = {},
     onUpdateThresholds: (FlowThresholds) -> Unit = {},
+    onSelectFlowUnit: (FlowUnit) -> Unit = {},
+    onUpdatePipeDiameter: (Double) -> Unit = {},
     modifier: Modifier = Modifier,
     onNotificationsClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
@@ -230,13 +233,112 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // SECTION 0 — FLOW THRESHOLDS
+            // SECTION 0 — FLOW MEASUREMENT & THRESHOLDS
             SettingsSectionCard(
                 icon = { SettingsGearIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) },
-                title = "Flow Thresholds",
+                title = "Flow & Measurement",
                 isExpanded = isDataSourceExpanded,
                 onToggleExpand = { isDataSourceExpanded = !isDataSourceExpanded }
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                ) {
+                    Text(
+                        text = "Flow Rate Unit",
+                        style = FlowMeterTypography.CardHeaderTitle.copy(fontSize = 14.sp)
+                    )
+                    Text(
+                        text = "Display unit across Live, Home & Analytics (${uiState.flowUnit.label})",
+                        style = FlowMeterTypography.CardFooterText.copy(fontSize = 11.sp),
+                        color = FlowMeterColors.TextSecondary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val unitOptions = FlowUnit.entries
+                    SegmentedSelector(
+                        options = unitOptions.map { it.name },
+                        selectedIndex = unitOptions.indexOf(uiState.flowUnit).coerceAtLeast(0),
+                        onSelect = { idx -> onSelectFlowUnit(unitOptions[idx]) }
+                    )
+                }
+
+                SettingsRowDivider()
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Pipe Diameter",
+                                style = FlowMeterTypography.CardHeaderTitle.copy(fontSize = 14.sp)
+                            )
+                            Text(
+                                text = "Used to calculate flow velocity (m/s)",
+                                style = FlowMeterTypography.CardFooterText.copy(fontSize = 11.sp),
+                                color = FlowMeterColors.TextSecondary
+                            )
+                        }
+                        Text(
+                            text = "${uiState.pipeDiameterMm.toInt()} mm",
+                            style = FlowMeterTypography.CardHeaderTitle.copy(
+                                fontSize = 14.sp,
+                                color = FlowMeterColors.CyanAccent,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val pipePresets = listOf(15.0, 20.0, 25.0, 32.0, 50.0)
+                    val presetIndex = pipePresets.indexOfFirst { kotlin.math.abs(it - uiState.pipeDiameterMm) < 0.5 }
+                    SegmentedSelector(
+                        options = pipePresets.map { "${it.toInt()} mm" },
+                        selectedIndex = presetIndex,
+                        onSelect = { idx -> onUpdatePipeDiameter(pipePresets[idx]) }
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(-5.0 to "-5 mm", -1.0 to "-1 mm", 1.0 to "+1 mm", 5.0 to "+5 mm").forEach { (delta, label) ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(FlowMeterColors.DarkBlueAction)
+                                    .border(1.dp, FlowMeterColors.CardBorderSubtle, RoundedCornerShape(10.dp))
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = ripple(color = FlowMeterColors.CyanAccent.copy(alpha = 0.2f)),
+                                        onClick = {
+                                            onUpdatePipeDiameter((uiState.pipeDiameterMm + delta).coerceIn(1.0, 2000.0))
+                                        }
+                                    )
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = FlowMeterTypography.CardFooterText.copy(
+                                        fontSize = 12.sp,
+                                        color = FlowMeterColors.TextPrimary
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettingsRowDivider()
+
                 SettingsNavigationRow(
                     icon = { SettingsGearIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) },
                     title = "Reset Flow Thresholds",

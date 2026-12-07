@@ -55,6 +55,7 @@ import com.arnav.flowmeter.data.model.AlertType
 import com.arnav.flowmeter.data.model.ConnectionState
 import com.arnav.flowmeter.data.model.FlowCondition
 import com.arnav.flowmeter.data.state.FlowMeterUiState
+import kotlin.math.abs
 
 @Composable
 fun HomeScreen(
@@ -102,7 +103,7 @@ fun HomeScreen(
     }
 
     val gaugeProgress = if (isLive && latest != null) {
-        (latest.flowRate / (uiState.thresholds.normalFlowMaxLpm * 1.5)).toFloat().coerceIn(0f, 1f)
+        (abs(latest.flowRate) / (uiState.thresholds.normalFlowMaxLpm * 1.5)).toFloat().coerceIn(0f, 1f)
     } else {
         0f
     }
@@ -199,8 +200,14 @@ fun HomeScreen(
             uiState.activeAlert?.let { alert ->
                 Spacer(modifier = Modifier.height(14.dp))
                 val alertColor = when (alert.type) {
-                    AlertType.HIGH_FLOW, AlertType.DEVICE_DISCONNECTED -> Color(0xFFF43F5E)
-                    AlertType.LOW_FLOW -> Color(0xFFFBBF24)
+                    AlertType.HIGH_FLOW,
+                    AlertType.DEVICE_DISCONNECTED,
+                    AlertType.CONTINUOUS_FLOW,
+                    AlertType.SUDDEN_FLOW_SPIKE,
+                    AlertType.REVERSE_FLOW -> Color(0xFFF43F5E)
+                    AlertType.LOW_FLOW,
+                    AlertType.SUDDEN_FLOW_DROP,
+                    AlertType.NIGHT_CONSUMPTION -> Color(0xFFFBBF24)
                     AlertType.NO_FLOW -> FlowMeterColors.CyanAccent
                 }
                 Box(
@@ -304,6 +311,68 @@ fun HomeScreen(
                     subtitle = if (isStale) "Data older than ${uiState.thresholds.staleTimeoutSeconds}s"
                     else if (isDisconnected) "Check ESP32 Wi-Fi"
                     else "Threshold classified",
+                    onClick = onFlowDetailClick,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Today's Consumption, Average Flow Rate & Peak Flow Rate
+            val hasTodayData = latest != null || uiState.historicalReadings.isNotEmpty()
+            val unitLabel = uiState.flowUnit.shortLabel
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                SummaryMetricCard(
+                    title = "Today's Water",
+                    unit = "L",
+                    icon = { WaterDropIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) },
+                    dataType = TelemetryDataType.CALCULATED,
+                    value = if (hasTodayData) FlowClassifier.formatDecimal(uiState.todayConsumptionLiters, 2) else "—",
+                    subtitle = "Today's consumption",
+                    onClick = onVolumeDetailClick,
+                    modifier = Modifier.weight(1f)
+                )
+
+                SummaryMetricCard(
+                    title = "Avg Flow",
+                    unit = unitLabel,
+                    icon = { TrendingFlowIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) },
+                    dataType = TelemetryDataType.CALCULATED,
+                    value = if (hasTodayData) FlowClassifier.formatDecimal(uiState.convertFlowRate(uiState.todayAvgFlowRateLpm), 2) else "—",
+                    subtitle = "Today (${uiState.flowUnit.label})",
+                    onClick = onFlowDetailClick,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                SummaryMetricCard(
+                    title = "Peak Flow",
+                    unit = unitLabel,
+                    icon = { FlowWavesIcon(size = 18.dp, tint = Color(0xFFFBBF24)) },
+                    dataType = TelemetryDataType.CALCULATED,
+                    value = if (hasTodayData) FlowClassifier.formatDecimal(uiState.convertFlowRate(uiState.todayPeakFlowRateLpm), 2) else "—",
+                    subtitle = "Today max (${uiState.flowUnit.label})",
+                    onClick = onFlowDetailClick,
+                    modifier = Modifier.weight(1f)
+                )
+
+                SummaryMetricCard(
+                    title = "Flow Velocity",
+                    unit = "m/s",
+                    icon = { TrendingFlowIcon(size = 18.dp, tint = Color(0xFF34D399)) },
+                    dataType = TelemetryDataType.CALCULATED,
+                    value = if (latest != null) FlowClassifier.formatDecimal(uiState.currentFlowVelocityMs, 2) else "—",
+                    subtitle = "Direction: ${uiState.flowDirection.label}",
                     onClick = onFlowDetailClick,
                     modifier = Modifier.weight(1f)
                 )

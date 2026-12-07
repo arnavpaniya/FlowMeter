@@ -185,6 +185,11 @@ fun FlowMeterApp(
                             onSelectTimeRange = { stateHolder.selectAnalyticsTimeRange(it) },
                             onSelectCustomRange = { start, end -> stateHolder.setCustomDateRange(start, end) },
                             onSelectSession = { stateHolder.selectSession(it) },
+                            onSelectBucketGranularity = { stateHolder.updateBucketGranularity(it) },
+                            onBuildCsv = { stateHolder.buildCsvExport() },
+                            onBuildRawCsv = { stateHolder.buildRawCsvExport() },
+                            onBuildAlertsCsv = { stateHolder.buildAlertHistoryCsvExport() },
+                            onBuildPdfData = { stateHolder.buildPdfReportData() },
                             onNotificationsClick = {
                                 selectedTab = NavigationTab.ALERTS
                                 currentDestination = AppDestination.MainTab(NavigationTab.ALERTS)
@@ -214,6 +219,8 @@ fun FlowMeterApp(
                             onFontSizeSelected = onFontSizeChange,
                             onAccentSelected = onAccentChange,
                             onUpdateThresholds = { stateHolder.updateThresholds(it) },
+                            onSelectFlowUnit = { stateHolder.updateFlowUnit(it) },
+                            onUpdatePipeDiameter = { stateHolder.updatePipeDiameterMm(it) },
                             onNotificationsClick = {
                                 selectedTab = NavigationTab.ALERTS
                                 currentDestination = AppDestination.MainTab(NavigationTab.ALERTS)
@@ -232,11 +239,13 @@ fun FlowMeterApp(
                     }
                 }
                 is AppDestination.FlowDetail -> FlowDetailScreen(
+                    uiState = uiState,
                     onBackClick = {
                         currentDestination = AppDestination.MainTab(destination.fromTab)
                     }
                 )
                 is AppDestination.VolumeDetail -> VolumeDetailScreen(
+                    uiState = uiState,
                     onBackClick = {
                         currentDestination = AppDestination.MainTab(destination.fromTab)
                     },
@@ -245,6 +254,7 @@ fun FlowMeterApp(
                     }
                 )
                 is AppDestination.SessionDetail -> SessionDetailScreen(
+                    uiState = uiState,
                     onBackClick = {
                         currentDestination = AppDestination.MainTab(destination.fromTab)
                     }
@@ -259,6 +269,7 @@ fun FlowMeterApp(
                     }
                 )
                 is AppDestination.LiveMonitoring -> LiveMonitoringScreen(
+                    uiState = uiState,
                     onBackClick = {
                         currentDestination = AppDestination.MainTab(destination.fromTab)
                     }

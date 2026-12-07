@@ -38,6 +38,7 @@ import com.arnav.flowmeter.components.status.StatusChip
 import com.arnav.flowmeter.components.waves.HeaderAtmosphericWaves
 import com.arnav.flowmeter.data.domain.FlowClassifier
 import com.arnav.flowmeter.data.model.AlertType
+import com.arnav.flowmeter.data.model.LeakageStatus
 import com.arnav.flowmeter.data.state.FlowMeterUiState
 
 @Composable
@@ -102,13 +103,93 @@ fun AlertsScreen(
             Text(text = "Alerts & Status", style = FlowMeterTypography.GreetingName)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Low flow, high flow, no flow & connectivity alerts",
+                text = "Leakage detection, anomaly monitoring & flow alerts",
                 style = FlowMeterTypography.GreetingSubtext
             )
 
             Spacer(modifier = Modifier.height(12.dp))
             HeaderAtmosphericWaves(modifier = Modifier.fillMaxWidth(), height = 28.dp)
             Spacer(modifier = Modifier.height(18.dp))
+
+            val leakage = uiState.leakageAnalysis
+            val leakageColor = when (leakage.leakageStatus) {
+                LeakageStatus.NORMAL -> Color(0xFF34D399)
+                LeakageStatus.WARNING -> Color(0xFFFBBF24)
+                LeakageStatus.CRITICAL -> Color(0xFFF43F5E)
+            }
+
+            Text(
+                text = "LEAKAGE & ANOMALY MONITORING",
+                style = FlowMeterTypography.CardSectionTitle,
+                color = FlowMeterColors.TextSecondary
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            FlowMeterCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Leakage Status: ${leakage.leakageStatus.label}",
+                                style = FlowMeterTypography.CardHeaderTitle.copy(
+                                    color = leakageColor,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = leakage.summary,
+                                style = FlowMeterTypography.CardFooterText.copy(fontSize = 12.sp),
+                                color = FlowMeterColors.TextSecondary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        StatusChip(
+                            text = "${leakage.leakageProbability}% Risk",
+                            accentColor = leakageColor,
+                            showPulseDot = leakage.leakageStatus != LeakageStatus.NORMAL
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    TelemetryRegisterRow(
+                        label = "Leakage Probability",
+                        value = "${leakage.leakageProbability}",
+                        unit = "%"
+                    )
+                    TelemetryRowDivider()
+                    TelemetryRegisterRow(
+                        label = "Continuous Flow Detection",
+                        value = if (leakage.continuousFlowDetected) "Detected" else "Normal"
+                    )
+                    TelemetryRowDivider()
+                    TelemetryRegisterRow(
+                        label = "Sudden Flow Increase",
+                        value = if (leakage.suddenFlowIncreaseDetected) "Detected" else "Normal"
+                    )
+                    TelemetryRowDivider()
+                    TelemetryRegisterRow(
+                        label = "Sudden Flow Decrease",
+                        value = if (leakage.suddenFlowDecreaseDetected) "Detected" else "Normal"
+                    )
+                    TelemetryRowDivider()
+                    TelemetryRegisterRow(
+                        label = "Unusual Night Consumption",
+                        value = if (leakage.unusualNightConsumptionDetected) "Detected" else "Normal"
+                    )
+                    TelemetryRowDivider()
+                    TelemetryRegisterRow(
+                        label = "Reverse Flow Detection",
+                        value = if (leakage.reverseFlowDetected) "Detected" else "Normal"
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
 
             Text(
                 text = "ACTIVE ALERT",
@@ -145,8 +226,14 @@ fun AlertsScreen(
                 }
             } else {
                 val color = when (active.type) {
-                    AlertType.HIGH_FLOW, AlertType.DEVICE_DISCONNECTED -> Color(0xFFF43F5E)
-                    AlertType.LOW_FLOW -> Color(0xFFFBBF24)
+                    AlertType.HIGH_FLOW,
+                    AlertType.DEVICE_DISCONNECTED,
+                    AlertType.CONTINUOUS_FLOW,
+                    AlertType.REVERSE_FLOW -> Color(0xFFF43F5E)
+                    AlertType.LOW_FLOW,
+                    AlertType.SUDDEN_FLOW_SPIKE,
+                    AlertType.SUDDEN_FLOW_DROP,
+                    AlertType.NIGHT_CONSUMPTION -> Color(0xFFFBBF24)
                     AlertType.NO_FLOW -> FlowMeterColors.CyanAccent
                 }
                 Box(

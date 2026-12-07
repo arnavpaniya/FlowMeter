@@ -33,6 +33,7 @@ import com.arnav.flowmeter.components.cards.EmptyChartCard
 import com.arnav.flowmeter.components.cards.FlowMeterCard
 import com.arnav.flowmeter.components.cards.TelemetryRegisterRow
 import com.arnav.flowmeter.components.cards.TelemetryRowDivider
+import com.arnav.flowmeter.components.charts.LiveFlowRateChartCard
 import com.arnav.flowmeter.components.icons.CalendarIcon
 import com.arnav.flowmeter.components.icons.ChevronLeftIcon
 import com.arnav.flowmeter.components.icons.ClockIcon
@@ -41,15 +42,28 @@ import com.arnav.flowmeter.components.icons.WaterDropIcon
 import com.arnav.flowmeter.components.status.TelemetryDataType
 import com.arnav.flowmeter.components.status.TelemetryTagChip
 import com.arnav.flowmeter.components.waves.HeaderAtmosphericWaves
+import com.arnav.flowmeter.data.domain.FlowClassifier
+import com.arnav.flowmeter.data.model.ConnectionState
+import com.arnav.flowmeter.data.state.FlowMeterUiState
 
 @Composable
 fun VolumeDetailScreen(
+    uiState: FlowMeterUiState = FlowMeterUiState(),
     modifier: Modifier = Modifier,
     onBackClick: () -> Unit = {},
     onViewSessionsClick: () -> Unit = {}
 ) {
     BackHandler(onBack = onBackClick)
     val scrollState = rememberScrollState()
+    val latest = uiState.latestReading
+    val isDisconnected = uiState.connectionState == ConnectionState.DISCONNECTED ||
+        uiState.connectionState == ConnectionState.DATABASE_ERROR
+    val hasHistory = latest != null || uiState.historicalReadings.isNotEmpty()
+
+    val weeklyVolume = uiState.weeklyBuckets.lastOrNull()?.volumeLiters
+        ?: uiState.dailyBuckets.takeLast(7).sumOf { it.volumeLiters }
+    val monthlyVolume = uiState.monthlyBuckets.lastOrNull()?.volumeLiters
+        ?: uiState.analyticsSummary.totalVolumeLiters
 
     Box(
         modifier = modifier
@@ -131,7 +145,7 @@ fun VolumeDetailScreen(
                             )
                         }
 
-                        TelemetryTagChip(type = TelemetryDataType.CALCULATED)
+                        TelemetryTagChip(type = TelemetryDataType.MEASURED)
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
@@ -142,7 +156,7 @@ fun VolumeDetailScreen(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = "—",
+                            text = latest?.let { FlowClassifier.formatDecimal(it.totalVolume, 2) } ?: "—",
                             style = FlowMeterTypography.MetricPlaceholderLarge.copy(fontSize = 44.sp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -156,7 +170,9 @@ fun VolumeDetailScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "Total volume measured across all recorded sessions",
+                        text = latest?.let {
+                            "Last updated at ${FlowClassifier.formatLocalTime(it.timestampUtcMillis)}"
+                        } ?: "Total volume measured across all recorded sessions",
                         style = FlowMeterTypography.CardFooterText.copy(
                             color = FlowMeterColors.TextSecondary,
                             fontSize = 12.sp
@@ -175,7 +191,7 @@ fun VolumeDetailScreen(
             ) {
                 DetailMetricCard(
                     title = "Today",
-                    value = "—",
+                    value = if (hasHistory) FlowClassifier.formatDecimal(uiState.todayConsumptionLiters, 2) else "—",
                     unit = "L",
                     subtitle = "Since midnight",
                     icon = { WaterDropIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
@@ -185,9 +201,9 @@ fun VolumeDetailScreen(
 
                 DetailMetricCard(
                     title = "This Week",
-                    value = "—",
+                    value = if (hasHistory) FlowClassifier.formatDecimal(weeklyVolume, 2) else "—",
                     unit = "L",
-                    subtitle = "Rolling 7 days",
+                    subtitle = "Current week",
                     icon = { CalendarIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
                     dataType = TelemetryDataType.CALCULATED,
                     modifier = Modifier.weight(1f)
@@ -202,7 +218,7 @@ fun VolumeDetailScreen(
             ) {
                 DetailMetricCard(
                     title = "This Month",
-                    value = "—",
+                    value = if (hasHistory) FlowClassifier.formatDecimal(monthlyVolume, 2) else "—",
                     unit = "L",
                     subtitle = "Current cycle",
                     icon = { HistoryIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
@@ -211,10 +227,12 @@ fun VolumeDetailScreen(
                 )
 
                 DetailMetricCard(
-                    title = "Year to Date",
-                    value = "—",
+                    title = "Latest Session",
+                    value = uiState.selectedSession?.let {
+                        FlowClassifier.formatDecimal(it.totalVolumeLiters, 2)
+                    } ?: "—",
                     unit = "L",
-                    subtitle = "Annual total",
+                    subtitle = uiState.selectedSession?.label ?: "No active session",
                     icon = { ClockIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
                     dataType = TelemetryDataType.CALCULATED,
                     modifier = Modifier.weight(1f)
@@ -223,14 +241,22 @@ fun VolumeDetailScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 5. USAGE TREND EMPTY CHART
-            EmptyChartCard(
-                title = "Consumption Trend",
-                subtitle = "Volume accumulation over time",
-                emptyMessage = "No historical consumption recorded",
-                hint = "Volume telemetry will accumulate as fluid flows through the sensor",
-                icon = { WaterDropIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) }
-            )
+            // 5. USAGE TREND CHART
+            if (uiState.liveReadings.isNotEmpty()) {
+                LiveFlowRateChartCard(
+                    readings = uiState.liveReadings,
+                    isStale = uiState.isStale,
+                    isDisconnected = isDisconnected
+                )
+            } else {
+                EmptyChartCard(
+                    title = "Consumption Trend",
+                    subtitle = "Volume accumulation over time",
+                    emptyMessage = "No historical consumption recorded",
+                    hint = "Volume telemetry will accumulate as fluid flows through the sensor",
+                    icon = { WaterDropIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) }
+                )
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -251,13 +277,13 @@ fun VolumeDetailScreen(
                     TelemetryRowDivider()
                     TelemetryRegisterRow(
                         label = "Calibration Factor (K-Factor)",
-                        value = "— pulses/L",
+                        value = "${FlowClassifier.formatDecimal(latest?.calibrationFactor ?: uiState.calibrationFactorDefault, 1)} pulses/L",
                         tag = TelemetryDataType.DEVICE
                     )
                     TelemetryRowDivider()
                     TelemetryRegisterRow(
-                        label = "Meter Resolution",
-                        value = "0.01 Litres",
+                        label = "Configured Pipe Diameter",
+                        value = "${FlowClassifier.formatDecimal(uiState.pipeDiameterMm, 1)} mm",
                         tag = TelemetryDataType.DEVICE
                     )
                 }

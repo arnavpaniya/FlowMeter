@@ -22,37 +22,85 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arnav.flowmeter.branding.colors.FlowMeterColors
 import com.arnav.flowmeter.branding.typography.FlowMeterTypography
 import com.arnav.flowmeter.components.buttons.CircularIconButton
-import com.arnav.flowmeter.components.buttons.PrimaryActionButton
 import com.arnav.flowmeter.components.cards.CircularFlowGauge
 import com.arnav.flowmeter.components.cards.DetailMetricCard
-import com.arnav.flowmeter.components.cards.EmptyChartCard
 import com.arnav.flowmeter.components.cards.FlowMeterCard
 import com.arnav.flowmeter.components.cards.TelemetryRegisterRow
 import com.arnav.flowmeter.components.cards.TelemetryRowDivider
+import com.arnav.flowmeter.components.charts.LiveFlowRateChartCard
 import com.arnav.flowmeter.components.icons.ChevronLeftIcon
 import com.arnav.flowmeter.components.icons.ClockIcon
 import com.arnav.flowmeter.components.icons.FlowWavesIcon
 import com.arnav.flowmeter.components.icons.HistoryIcon
-import com.arnav.flowmeter.components.icons.InfoSquareIcon
 import com.arnav.flowmeter.components.icons.ShieldSecurityIcon
 import com.arnav.flowmeter.components.icons.TrendingFlowIcon
 import com.arnav.flowmeter.components.status.StatusChip
 import com.arnav.flowmeter.components.status.TelemetryDataType
 import com.arnav.flowmeter.components.status.TelemetryTagChip
 import com.arnav.flowmeter.components.waves.HeaderAtmosphericWaves
+import com.arnav.flowmeter.data.domain.FlowClassifier
+import com.arnav.flowmeter.data.model.ConnectionState
+import com.arnav.flowmeter.data.model.FlowCondition
+import com.arnav.flowmeter.data.state.FlowMeterUiState
+import kotlin.math.abs
 
 @Composable
 fun FlowDetailScreen(
+    uiState: FlowMeterUiState = FlowMeterUiState(),
     modifier: Modifier = Modifier,
     onBackClick: () -> Unit = {}
 ) {
     BackHandler(onBack = onBackClick)
     val scrollState = rememberScrollState()
+    val latest = uiState.latestReading
+    val isLive = uiState.connectionState == ConnectionState.CONNECTED_RECEIVING ||
+        uiState.connectionState == ConnectionState.CONNECTED_NO_FLOW
+    val isStale = uiState.connectionState == ConnectionState.STALE_DATA
+    val isDisconnected = uiState.connectionState == ConnectionState.DISCONNECTED ||
+        uiState.connectionState == ConnectionState.DATABASE_ERROR
+
+    val flowStatusColor = when {
+        uiState.connectionState == ConnectionState.LOADING -> FlowMeterColors.StatusWaitingText
+        isDisconnected -> Color(0xFFF43F5E)
+        isStale -> Color(0xFFFBBF24)
+        uiState.flowCondition == FlowCondition.HIGH -> Color(0xFFF43F5E)
+        uiState.flowCondition == FlowCondition.LOW -> Color(0xFFFBBF24)
+        uiState.flowCondition == FlowCondition.NO_FLOW -> FlowMeterColors.TextSecondary
+        uiState.flowCondition == FlowCondition.NORMAL -> Color(0xFF34D399)
+        else -> FlowMeterColors.StatusWaitingText
+    }
+
+    val flowStatusLabel = when {
+        uiState.connectionState == ConnectionState.LOADING -> "Connecting"
+        uiState.connectionState == ConnectionState.DATABASE_ERROR -> "DB Error"
+        isDisconnected -> "Disconnected"
+        isStale -> "Stale Data"
+        else -> uiState.flowCondition.label
+    }
+
+    val flowValueText = when {
+        isDisconnected || latest == null -> "—"
+        else -> FlowClassifier.formatDecimal(uiState.convertFlowRate(latest.flowRate), 2)
+    }
+
+    val gaugeProgress = if (isLive && latest != null) {
+        (abs(latest.flowRate) / (uiState.thresholds.normalFlowMaxLpm * 1.5)).toFloat().coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    val liveRates = uiState.liveReadings.map { abs(it.flowRate) }
+    val hasLiveStats = liveRates.isNotEmpty()
+    val avgRate = if (hasLiveStats) liveRates.average() else uiState.todayAvgFlowRateLpm
+    val peakRate = if (hasLiveStats) (liveRates.maxOrNull() ?: 0.0) else uiState.todayPeakFlowRateLpm
+    val minRate = if (hasLiveStats) (liveRates.minOrNull() ?: 0.0) else 0.0
+    val unitShort = uiState.flowUnit.shortLabel
 
     Box(
         modifier = modifier
@@ -128,7 +176,7 @@ fun FlowDetailScreen(
                                     .background(FlowMeterColors.DarkBlueIconBg),
                                 contentAlignment = Alignment.Center
                             ) {
-                                FlowWavesIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent)
+                                FlowWavesIcon(size = 18.dp, tint = flowStatusColor)
                             }
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
@@ -137,21 +185,39 @@ fun FlowDetailScreen(
                             )
                         }
 
-                        StatusChip(text = "Waiting for data")
+                        StatusChip(
+                            text = flowStatusLabel,
+                            accentColor = flowStatusColor,
+                            showPulseDot = uiState.connectionState == ConnectionState.CONNECTED_RECEIVING
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
 
                     CircularFlowGauge(
                         size = 180.dp,
-                        value = "—",
-                        unit = "L/min"
+                        value = flowValueText,
+                        unit = unitShort,
+                        progressFraction = gaugeProgress,
+                        accentColor = flowStatusColor
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
-                        text = "Waiting for device telemetry...",
+                        text = when (uiState.connectionState) {
+                            ConnectionState.CONNECTED_RECEIVING ->
+                                "Live · Velocity ${FlowClassifier.formatDecimal(uiState.currentFlowVelocityMs, 2)} m/s (${uiState.flowDirection.label})"
+                            ConnectionState.CONNECTED_NO_FLOW ->
+                                "Sensor online · Zero flow detected"
+                            ConnectionState.STALE_DATA ->
+                                "Stale sensor data · Last received ${FlowClassifier.formatLocalTime(latest?.timestampUtcMillis ?: 0L)}"
+                            ConnectionState.DISCONNECTED ->
+                                "Offline · Waiting for ESP32 telemetry"
+                            ConnectionState.DATABASE_ERROR ->
+                                uiState.databaseError ?: "Database connection error"
+                            else -> "Waiting for device telemetry..."
+                        },
                         style = FlowMeterTypography.CardFooterText.copy(
                             color = FlowMeterColors.TextSecondary,
                             fontSize = 12.sp
@@ -162,13 +228,11 @@ fun FlowDetailScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 4. FLOW TREND EMPTY CHART CARD
-            EmptyChartCard(
-                title = "Flow Rate Curve",
-                subtitle = "Fluid velocity over time",
-                emptyMessage = "No live flow data recorded",
-                hint = "Connect your FlowMeter hardware to render the live flow curve",
-                icon = { TrendingFlowIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) }
+            // 4. LIVE FLOW TREND CHART CARD
+            LiveFlowRateChartCard(
+                readings = uiState.liveReadings,
+                isStale = isStale,
+                isDisconnected = isDisconnected
             )
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -180,9 +244,11 @@ fun FlowDetailScreen(
             ) {
                 DetailMetricCard(
                     title = "Average Flow",
-                    value = "—",
-                    unit = "L/min",
-                    subtitle = "Session mean",
+                    value = if (hasLiveStats || latest != null) {
+                        FlowClassifier.formatDecimal(uiState.convertFlowRate(avgRate), 2)
+                    } else "—",
+                    unit = unitShort,
+                    subtitle = if (hasLiveStats) "Live window mean" else "Today mean",
                     icon = { HistoryIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
                     dataType = TelemetryDataType.CALCULATED,
                     modifier = Modifier.weight(1f)
@@ -190,8 +256,10 @@ fun FlowDetailScreen(
 
                 DetailMetricCard(
                     title = "Peak Flow",
-                    value = "—",
-                    unit = "L/min",
+                    value = if (hasLiveStats || latest != null) {
+                        FlowClassifier.formatDecimal(uiState.convertFlowRate(peakRate), 2)
+                    } else "—",
+                    unit = unitShort,
                     subtitle = "Max observed",
                     icon = { TrendingFlowIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
                     dataType = TelemetryDataType.CALCULATED,
@@ -207,8 +275,10 @@ fun FlowDetailScreen(
             ) {
                 DetailMetricCard(
                     title = "Minimum Flow",
-                    value = "—",
-                    unit = "L/min",
+                    value = if (hasLiveStats) {
+                        FlowClassifier.formatDecimal(uiState.convertFlowRate(minRate), 2)
+                    } else "—",
+                    unit = unitShort,
                     subtitle = "Low baseline",
                     icon = { FlowWavesIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
                     dataType = TelemetryDataType.CALCULATED,
@@ -217,9 +287,11 @@ fun FlowDetailScreen(
 
                 DetailMetricCard(
                     title = "Active Session",
-                    value = "—",
-                    unit = "mins",
-                    subtitle = "Flow duration",
+                    value = if (uiState.sessionDurationSeconds > 0L) {
+                        FlowClassifier.formatDuration(uiState.sessionDurationSeconds)
+                    } else "—",
+                    unit = "",
+                    subtitle = if (uiState.isMonitoringActive) "Monitoring active" else "Session duration",
                     icon = { ClockIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
                     dataType = TelemetryDataType.CALCULATED,
                     modifier = Modifier.weight(1f)
@@ -260,25 +332,29 @@ fun FlowDetailScreen(
 
                     TelemetryRegisterRow(
                         label = "Sampling Interval",
-                        value = "100 ms",
+                        value = latest?.samplingIntervalSec?.let { FlowClassifier.formatDecimal(it, 2) }
+                            ?: FlowClassifier.formatDecimal(uiState.samplingIntervalDefaultSec, 1),
+                        unit = "sec",
                         tag = TelemetryDataType.DEVICE
                     )
                     TelemetryRowDivider()
                     TelemetryRegisterRow(
                         label = "Last Sample Timestamp",
-                        value = "—",
+                        value = latest?.let { FlowClassifier.formatLocalTime(it.timestampUtcMillis) } ?: "—",
                         tag = TelemetryDataType.QUALITY
                     )
                     TelemetryRowDivider()
                     TelemetryRegisterRow(
                         label = "Sensor Stream Integrity",
-                        value = "Waiting for device",
+                        value = uiState.connectionState.label,
                         tag = TelemetryDataType.QUALITY
                     )
                     TelemetryRowDivider()
                     TelemetryRegisterRow(
-                        label = "Calculation Mode",
-                        value = "Continuous Trapezoidal Integration",
+                        label = "Flow Velocity & Direction",
+                        value = if (latest != null) {
+                            "${FlowClassifier.formatDecimal(uiState.currentFlowVelocityMs, 2)} m/s · ${uiState.flowDirection.label}"
+                        } else "—",
                         tag = TelemetryDataType.CALCULATED
                     )
                 }

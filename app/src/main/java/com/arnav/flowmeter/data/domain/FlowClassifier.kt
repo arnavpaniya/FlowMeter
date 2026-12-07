@@ -39,34 +39,35 @@ object FlowClassifier {
         previousCondition: FlowCondition,
         thresholds: FlowThresholds
     ): FlowCondition {
-        if (flowRate == null || !flowRate.isFinite() || flowRate < 0.0) {
+        if (flowRate == null || !flowRate.isFinite()) {
             return FlowCondition.UNKNOWN
         }
+        val magnitude = abs(flowRate)
         val h = thresholds.hysteresisLpm.coerceAtLeast(0.0)
 
-        if (flowRate <= thresholds.zeroToleranceLpm) {
+        if (magnitude <= thresholds.zeroToleranceLpm) {
             return FlowCondition.NO_FLOW
         }
 
         return when (previousCondition) {
             FlowCondition.LOW -> when {
-                flowRate >= thresholds.lowFlowMaxLpm + h ->
-                    if (flowRate > thresholds.normalFlowMaxLpm) FlowCondition.HIGH else FlowCondition.NORMAL
+                magnitude >= thresholds.lowFlowMaxLpm + h ->
+                    if (magnitude > thresholds.normalFlowMaxLpm) FlowCondition.HIGH else FlowCondition.NORMAL
                 else -> FlowCondition.LOW
             }
             FlowCondition.NORMAL -> when {
-                flowRate < thresholds.lowFlowMaxLpm - h -> FlowCondition.LOW
-                flowRate > thresholds.normalFlowMaxLpm + h -> FlowCondition.HIGH
+                magnitude < thresholds.lowFlowMaxLpm - h -> FlowCondition.LOW
+                magnitude > thresholds.normalFlowMaxLpm + h -> FlowCondition.HIGH
                 else -> FlowCondition.NORMAL
             }
             FlowCondition.HIGH -> when {
-                flowRate <= thresholds.normalFlowMaxLpm - h ->
-                    if (flowRate < thresholds.lowFlowMaxLpm) FlowCondition.LOW else FlowCondition.NORMAL
+                magnitude <= thresholds.normalFlowMaxLpm - h ->
+                    if (magnitude < thresholds.lowFlowMaxLpm) FlowCondition.LOW else FlowCondition.NORMAL
                 else -> FlowCondition.HIGH
             }
             else -> when {
-                flowRate < thresholds.lowFlowMaxLpm -> FlowCondition.LOW
-                flowRate <= thresholds.normalFlowMaxLpm -> FlowCondition.NORMAL
+                magnitude < thresholds.lowFlowMaxLpm -> FlowCondition.LOW
+                magnitude <= thresholds.normalFlowMaxLpm -> FlowCondition.NORMAL
                 else -> FlowCondition.HIGH
             }
         }
@@ -93,7 +94,7 @@ object FlowClassifier {
         return when {
             ageSeconds >= thresholds.disconnectedTimeoutSeconds -> ConnectionState.DISCONNECTED
             ageSeconds >= thresholds.staleTimeoutSeconds -> ConnectionState.STALE_DATA
-            latestReading.flowRate <= thresholds.zeroToleranceLpm -> ConnectionState.CONNECTED_NO_FLOW
+            abs(latestReading.flowRate) <= thresholds.zeroToleranceLpm -> ConnectionState.CONNECTED_NO_FLOW
             else -> ConnectionState.CONNECTED_RECEIVING
         }
     }
@@ -197,6 +198,423 @@ object FlowClassifier {
                 readings = group
             )
         }.reversed() // Most recent session first
+    }
+
+    fun detectFlowDirection(
+        reading: SensorReading?,
+        thresholds: FlowThresholds
+    ): FlowDirection {
+        if (reading == null) return FlowDirection.NONE
+        val dirStr = reading.flowDirection?.trim()?.uppercase(Locale.US)
+        val isExplicitReverse = dirStr == "REVERSE" || dirStr == "REV" || dirStr == "BACKWARD" || dirStr == "-1"
+        if (abs(reading.flowRate) <= thresholds.zeroToleranceLpm && !isExplicitReverse) {
+            return FlowDirection.NONE
+        }
+        return if (reading.flowRate < 0.0 || isExplicitReverse) {
+            FlowDirection.REVERSE
+        } else {
+            FlowDirection.FORWARD
+        }
+    }
+
+    /**
+     * Computes flow velocity (m/s) from flow rate (L/min) and pipe inner diameter (mm).
+     */
+    fun computeFlowVelocityMs(flowRateLpm: Double, pipeDiameterMm: Double): Double {
+        if (!flowRateLpm.isFinite() || !pipeDiameterMm.isFinite() || pipeDiameterMm <= 0.0) {
+            return 0.0
+        }
+        val radiusMeters = pipeDiameterMm / 2000.0
+        val areaSqMeters = PI * radiusMeters * radiusMeters
+        if (areaSqMeters <= 0.0) return 0.0
+        val flowCubicMetersPerSec = abs(flowRateLpm) / 60_000.0
+        return flowCubicMetersPerSec / areaSqMeters
+    }
+
+    /**
+     * Computes total consumed volume (L) across chronologically sorted readings,
+     * gracefully handling ESP32 counter resets (when totalVolume drops after a reboot).
+     */
+    fun computeVolumeLiters(readings: List<SensorReading>): Double {
+        if (readings.isEmpty()) return 0.0
+        val sorted = readings.sortedBy { it.timestampUtcMillis }
+        if (sorted.size == 1) return 0.0
+        var total = 0.0
+        for (i in 1 until sorted.size) {
+            val prev = sorted[i - 1].totalVolume
+            val curr = sorted[i].totalVolume
+            total += if (curr >= prev) (curr - prev) else curr
+        }
+        return max(0.0, total)
+    }
+
+    /**
+     * Returns Triple(todayConsumptionLiters, todayAvgFlowRateLpm, todayPeakFlowRateLpm).
+     */
+    fun computeTodayMetrics(
+        readings: List<SensorReading>,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Triple<Double, Double, Double> {
+        if (readings.isEmpty()) return Triple(0.0, 0.0, 0.0)
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = nowMillis
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val todayStart = cal.timeInMillis
+        val todayReadings = readings.filter { it.timestampUtcMillis >= todayStart }.sortedBy { it.timestampUtcMillis }
+        if (todayReadings.isEmpty()) return Triple(0.0, 0.0, 0.0)
+
+        val consumption = computeVolumeLiters(todayReadings)
+        val magnitudes = todayReadings.map { abs(it.flowRate) }
+        val avg = magnitudes.average()
+        val peak = magnitudes.maxOrNull() ?: 0.0
+        return Triple(consumption, avg, peak)
+    }
+
+    fun bucketReadings(
+        readings: List<SensorReading>,
+        granularity: BucketGranularity
+    ): List<VolumeBucket> {
+        if (readings.isEmpty()) return emptyList()
+        val sorted = readings.sortedBy { it.timestampUtcMillis }
+        val cal = Calendar.getInstance()
+
+        data class BucketKey(val key: Long, val label: String, val start: Long, val end: Long)
+
+        val hourFormat = SimpleDateFormat("HH:00", Locale.getDefault())
+        val dayFormat = SimpleDateFormat("MMM d", Locale.getDefault())
+        val monthFormat = SimpleDateFormat("MMM yyyy", Locale.getDefault())
+
+        val grouped = LinkedHashMap<Long, Pair<BucketKey, MutableList<SensorReading>>>()
+
+        for (r in sorted) {
+            cal.timeInMillis = r.timestampUtcMillis
+            val bucketKey: BucketKey = when (granularity) {
+                BucketGranularity.HOURLY -> {
+                    cal.set(Calendar.MINUTE, 0)
+                    cal.set(Calendar.SECOND, 0)
+                    cal.set(Calendar.MILLISECOND, 0)
+                    val start = cal.timeInMillis
+                    BucketKey(start, hourFormat.format(Date(start)), start, start + 3600_000L - 1)
+                }
+                BucketGranularity.DAILY -> {
+                    cal.set(Calendar.HOUR_OF_DAY, 0)
+                    cal.set(Calendar.MINUTE, 0)
+                    cal.set(Calendar.SECOND, 0)
+                    cal.set(Calendar.MILLISECOND, 0)
+                    val start = cal.timeInMillis
+                    BucketKey(start, dayFormat.format(Date(start)), start, start + 86_400_000L - 1)
+                }
+                BucketGranularity.WEEKLY -> {
+                    cal.set(Calendar.HOUR_OF_DAY, 0)
+                    cal.set(Calendar.MINUTE, 0)
+                    cal.set(Calendar.SECOND, 0)
+                    cal.set(Calendar.MILLISECOND, 0)
+                    cal.set(Calendar.DAY_OF_WEEK, cal.firstDayOfWeek)
+                    val start = cal.timeInMillis
+                    BucketKey(start, "Wk ${dayFormat.format(Date(start))}", start, start + 7 * 86_400_000L - 1)
+                }
+                BucketGranularity.MONTHLY -> {
+                    cal.set(Calendar.DAY_OF_MONTH, 1)
+                    cal.set(Calendar.HOUR_OF_DAY, 0)
+                    cal.set(Calendar.MINUTE, 0)
+                    cal.set(Calendar.SECOND, 0)
+                    cal.set(Calendar.MILLISECOND, 0)
+                    val start = cal.timeInMillis
+                    cal.add(Calendar.MONTH, 1)
+                    val end = cal.timeInMillis - 1
+                    BucketKey(start, monthFormat.format(Date(start)), start, end)
+                }
+            }
+            val entry = grouped.getOrPut(bucketKey.key) { bucketKey to mutableListOf() }
+            entry.second.add(r)
+        }
+
+        return grouped.values.map { (meta, list) ->
+            VolumeBucket(
+                label = meta.label,
+                startMillis = meta.start,
+                endMillis = meta.end,
+                volumeLiters = computeVolumeLiters(list),
+                avgFlowRateLpm = list.map { abs(it.flowRate) }.average(),
+                readingCount = list.size
+            )
+        }
+    }
+
+    fun computeAnalyticsSummary(
+        filteredReadings: List<SensorReading>,
+        allReadings: List<SensorReading>,
+        sessions: List<MonitoringSession>,
+        range: AnalyticsTimeRange,
+        customStartMillis: Long?,
+        customEndMillis: Long?,
+        thresholds: FlowThresholds,
+        nowMillis: Long = System.currentTimeMillis()
+    ): FlowAnalyticsSummary {
+        if (filteredReadings.isEmpty()) {
+            return FlowAnalyticsSummary()
+        }
+        val sorted = filteredReadings.sortedBy { it.timestampUtcMillis }
+        val magnitudes = sorted.map { abs(it.flowRate) }
+        val avgFlow = magnitudes.average()
+        val minFlow = magnitudes.minOrNull() ?: 0.0
+        val maxFlow = magnitudes.maxOrNull() ?: 0.0
+        val totalVol = computeVolumeLiters(sorted)
+
+        // Peak usage time window based on hourly buckets
+        val hourly = bucketReadings(sorted, BucketGranularity.HOURLY)
+        val peakBucket = hourly.maxByOrNull { it.volumeLiters } ?: hourly.maxByOrNull { it.avgFlowRateLpm }
+        val peakWindow = if (peakBucket != null) {
+            val endHour = SimpleDateFormat("HH:00", Locale.getDefault()).format(Date(peakBucket.endMillis + 1L))
+            "${peakBucket.label} – $endHour"
+        } else {
+            "—"
+        }
+
+        // Idle time: sum of intervals where flow is <= zeroToleranceLpm
+        var idleSec = 0L
+        for (i in 1 until sorted.size) {
+            val prev = sorted[i - 1]
+            val curr = sorted[i]
+            if (abs(prev.flowRate) <= thresholds.zeroToleranceLpm) {
+                idleSec += max(0L, (curr.timestampUtcMillis - prev.timestampUtcMillis) / 1000L)
+            }
+        }
+
+        val activeSessions = sessions.count { it.maxFlowRate > thresholds.zeroToleranceLpm }
+
+        // Consumption trend (% change vs previous equivalent window)
+        val windowDuration = when (range) {
+            AnalyticsTimeRange.CUSTOM -> {
+                val s = customStartMillis ?: (nowMillis - 24 * 3600 * 1000L)
+                val e = customEndMillis ?: nowMillis
+                max(1L, e - s)
+            }
+            else -> range.durationMillis ?: (24 * 3600 * 1000L)
+        }
+        val currentEnd = if (range == AnalyticsTimeRange.CUSTOM) (customEndMillis ?: nowMillis) else nowMillis
+        val currentStart = currentEnd - windowDuration
+        val prevStart = currentStart - windowDuration
+        val prevReadings = allReadings.filter { it.timestampUtcMillis in prevStart until currentStart }
+        val prevVol = computeVolumeLiters(prevReadings)
+        val trendPercent = if (prevVol > 0.001) {
+            ((totalVol - prevVol) / prevVol) * 100.0
+        } else {
+            null
+        }
+
+        return FlowAnalyticsSummary(
+            avgFlowRateLpm = avgFlow,
+            minFlowRateLpm = minFlow,
+            maxFlowRateLpm = maxFlow,
+            totalVolumeLiters = totalVol,
+            peakUsageWindow = peakWindow,
+            usageFrequencyCount = sessions.size,
+            activeSessionCount = activeSessions,
+            idleTimeSeconds = idleSec,
+            idleTimeFormatted = formatDuration(idleSec),
+            consumptionTrendPercent = trendPercent
+        )
+    }
+
+    /**
+     * Evaluates leakage and anomaly indicators from recent readings.
+     */
+    fun analyzeLeakage(
+        readings: List<SensorReading>,
+        thresholds: FlowThresholds,
+        nowMillis: Long = System.currentTimeMillis()
+    ): LeakageAnalysis {
+        if (readings.isEmpty()) return LeakageAnalysis()
+        val last24h = readings
+            .filter { it.timestampUtcMillis >= nowMillis - 24 * 3600 * 1000L }
+            .sortedBy { it.timestampUtcMillis }
+        if (last24h.isEmpty()) return LeakageAnalysis()
+
+        // 1. Continuous flow >= 30 min (without a gap > 5 min)
+        var continuousFlowDetected = false
+        var streakStart: Long? = null
+        var lastActiveTs: Long? = null
+        for (r in last24h) {
+            val active = abs(r.flowRate) > thresholds.zeroToleranceLpm
+            if (active) {
+                if (streakStart == null || (lastActiveTs != null && r.timestampUtcMillis - lastActiveTs > 5 * 60 * 1000L)) {
+                    streakStart = r.timestampUtcMillis
+                }
+                lastActiveTs = r.timestampUtcMillis
+                if (r.timestampUtcMillis - streakStart >= 30 * 60 * 1000L) {
+                    continuousFlowDetected = true
+                }
+            } else {
+                streakStart = null
+                lastActiveTs = null
+            }
+        }
+
+        // 2. Sudden flow increase / decrease (compare latest against preceding baseline)
+        var suddenIncrease = false
+        var suddenDecrease = false
+        if (last24h.size >= 5) {
+            val latest = abs(last24h.last().flowRate)
+            val baseline = last24h.dropLast(1).takeLast(10).map { abs(it.flowRate) }.average()
+            if (latest > max(thresholds.normalFlowMaxLpm, baseline * 2.0) && (latest - baseline) >= 1.5) {
+                suddenIncrease = true
+            }
+            if (baseline >= 1.0 && latest < baseline * 0.3 && (baseline - latest) >= 1.0) {
+                suddenDecrease = true
+            }
+        }
+
+        // 3. Unusual night consumption (00:00 .. 04:59 local time)
+        val cal = Calendar.getInstance()
+        val unusualNight = last24h.any { r ->
+            cal.timeInMillis = r.timestampUtcMillis
+            val hour = cal.get(Calendar.HOUR_OF_DAY)
+            hour in 0..4 && abs(r.flowRate) > thresholds.zeroToleranceLpm
+        }
+
+        // 4. Reverse flow (in recent 15 minutes or latest reading)
+        val recentCutoff = nowMillis - 15 * 60 * 1000L
+        val reverseFlow = last24h.any { r ->
+            r.timestampUtcMillis >= recentCutoff && detectFlowDirection(r, thresholds) == FlowDirection.REVERSE
+        }
+
+        var probability = 0
+        if (continuousFlowDetected) probability += 45
+        if (unusualNight) probability += 30
+        if (suddenIncrease) probability += 15
+        if (suddenDecrease) probability += 10
+        if (reverseFlow) probability += 20
+        probability = probability.coerceIn(0, 100)
+
+        val status = when {
+            probability >= 70 || (continuousFlowDetected && unusualNight) -> LeakageStatus.CRITICAL
+            probability >= 25 || continuousFlowDetected || suddenIncrease || suddenDecrease || unusualNight || reverseFlow ->
+                LeakageStatus.WARNING
+            else -> LeakageStatus.NORMAL
+        }
+
+        val reasons = buildList {
+            if (continuousFlowDetected) add("Continuous flow ≥ 30 min")
+            if (unusualNight) add("Night flow (00:00–05:00)")
+            if (suddenIncrease) add("Sudden flow spike")
+            if (suddenDecrease) add("Sudden flow drop")
+            if (reverseFlow) add("Reverse flow")
+        }
+        val summary = if (reasons.isEmpty()) "No anomalies detected" else reasons.joinToString(" · ")
+
+        return LeakageAnalysis(
+            leakageStatus = status,
+            leakageProbability = probability,
+            continuousFlowDetected = continuousFlowDetected,
+            suddenFlowIncreaseDetected = suddenIncrease,
+            suddenFlowDecreaseDetected = suddenDecrease,
+            unusualNightConsumptionDetected = unusualNight,
+            reverseFlowDetected = reverseFlow,
+            summary = summary
+        )
+    }
+
+    fun evaluateLeakageAlerts(
+        analysis: LeakageAnalysis,
+        latestReading: SensorReading?,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<FlowAlert> {
+        val ts = latestReading?.timestampUtcMillis ?: nowMillis
+        return buildList {
+            if (analysis.continuousFlowDetected) {
+                add(
+                    FlowAlert(
+                        id = "alert_continuous_flow_$ts",
+                        type = AlertType.CONTINUOUS_FLOW,
+                        title = "Continuous Flow Detected",
+                        message = "Water flow has remained active for ≥ 30 minutes (${analysis.leakageProbability}% leak risk).",
+                        timestampMillis = ts,
+                        isActive = true
+                    )
+                )
+            }
+            if (analysis.unusualNightConsumptionDetected) {
+                add(
+                    FlowAlert(
+                        id = "alert_night_flow_$ts",
+                        type = AlertType.NIGHT_CONSUMPTION,
+                        title = "Unusual Night Consumption",
+                        message = "Water flow detected between 00:00 and 05:00 local time.",
+                        timestampMillis = ts,
+                        isActive = true
+                    )
+                )
+            }
+            if (analysis.suddenFlowIncreaseDetected) {
+                add(
+                    FlowAlert(
+                        id = "alert_sudden_spike_$ts",
+                        type = AlertType.SUDDEN_FLOW_SPIKE,
+                        title = "Sudden Flow Increase",
+                        message = "Flow rate spiked abruptly to ${formatDecimal(abs(latestReading?.flowRate ?: 0.0))} L/min.",
+                        timestampMillis = ts,
+                        isActive = true
+                    )
+                )
+            }
+            if (analysis.suddenFlowDecreaseDetected) {
+                add(
+                    FlowAlert(
+                        id = "alert_sudden_drop_$ts",
+                        type = AlertType.SUDDEN_FLOW_DROP,
+                        title = "Sudden Flow Drop",
+                        message = "Flow rate dropped abruptly to ${formatDecimal(abs(latestReading?.flowRate ?: 0.0))} L/min.",
+                        timestampMillis = ts,
+                        isActive = true
+                    )
+                )
+            }
+            if (analysis.reverseFlowDetected) {
+                add(
+                    FlowAlert(
+                        id = "alert_reverse_flow_$ts",
+                        type = AlertType.REVERSE_FLOW,
+                        title = "Reverse Flow Detected",
+                        message = "Reverse water flow direction detected on the sensor line.",
+                        timestampMillis = ts,
+                        isActive = true
+                    )
+                )
+            }
+        }
+    }
+
+    fun deriveSensorHealthLabel(
+        connectionState: ConnectionState,
+        latestReading: SensorReading?
+    ): String {
+        return when {
+            connectionState == ConnectionState.DISCONNECTED ||
+                connectionState == ConnectionState.DATABASE_ERROR -> "Offline"
+            connectionState == ConnectionState.STALE_DATA -> "Degraded (Stale)"
+            latestReading?.supplyVoltageV != null && latestReading.supplyVoltageV < 3.0 -> "Low Voltage"
+            latestReading?.rssiDbm != null && latestReading.rssiDbm < -85 -> "Weak Signal"
+            connectionState == ConnectionState.CONNECTED_RECEIVING ||
+                connectionState == ConnectionState.CONNECTED_NO_FLOW -> "Healthy"
+            else -> "Checking..."
+        }
+    }
+
+    fun deriveCalibrationStatusLabel(
+        latestReading: SensorReading?,
+        defaultFactor: Double = 450.0
+    ): String {
+        val factor = latestReading?.calibrationFactor
+        return if (factor != null) {
+            "Calibrated (${formatDecimal(factor, 1)} p/L)"
+        } else {
+            "Default (${formatDecimal(defaultFactor, 1)} p/L)"
+        }
     }
 
     fun parseUtcTimestampMillis(iso: String): Long? {
