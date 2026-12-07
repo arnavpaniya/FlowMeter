@@ -618,7 +618,10 @@ object FlowClassifier {
     }
 
     fun parseUtcTimestampMillis(iso: String): Long? {
-        val cleaned = iso.trim()
+        // Normalize Postgres 1..6 digit fractional seconds (e.g. .123456 -> .123) and trailing +00:00 -> Z
+        var cleaned = iso.trim()
+        cleaned = cleaned.replace(Regex("(\\.\\d{3})\\d+"), "$1")
+        cleaned = cleaned.replace(Regex("([+-]00:00|\\+0000|\\+00)$"), "Z")
         val patterns = listOf(
             "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
             "yyyy-MM-dd'T'HH:mm:ss'Z'",

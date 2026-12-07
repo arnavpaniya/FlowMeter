@@ -3,24 +3,21 @@
 #include <HTTPClient.h>
 
 // ============================================================================
-// Configuration Placeholders (replace before flashing; do NOT commit secrets)
+// Configuration
 // ============================================================================
-const char* WIFI_SSID     = "YOUR_WIFI_SSID";
-const char* WIFI_PASS     = "YOUR_WIFI_PASSWORD";
-const char* SUPABASE_URL  = "https://YOUR_PROJECT_REF.supabase.co";
-const char* SUPABASE_KEY  = "YOUR_SUPABASE_ANON_KEY";
+const char* WIFI_SSID     = "Arnav 1+";
+const char* WIFI_PASS     = "Avani@2011";
+const char* SUPABASE_URL  = "https://kgjrsqcxeyeejefrwgkg.supabase.co";
+const char* SUPABASE_KEY  = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtnanJzcWN4ZXllZWplZnJ3Z2tnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMjc3NzYsImV4cCI6MjExMTgwMzc3Nn0.Wpc-EJ2ZyeJFHr0OlBOdiz9lntoQjMYvNvQCm_i1_nA";
 const char* DEVICE_ID     = "c03a33df-589a-43bb-847e-d803f84c7100";
 
 // ============================================================================
 // Hardware & Firmware Constants
 // ============================================================================
-constexpr uint8_t  FLOW_SENSOR_PIN      = 27;       // YF-S201 signal pin
+constexpr uint8_t  FLOW_SENSOR_PIN      = 27;       // YF-S201 yellow signal pin
 constexpr float    CALIBRATION_FACTOR   = 450.0f;   // Pulses per liter (YF-S201)
 constexpr uint32_t SAMPLING_INTERVAL_MS = 2000UL;   // 2000 ms sampling window
 constexpr char     FIRMWARE_VERSION[]   = "1.1.0";
-
-// Optional ADC pin if measuring supply voltage via resistor divider
-// constexpr uint8_t VOLTAGE_ADC_PIN    = 34;
 
 // ============================================================================
 // State
@@ -42,6 +39,8 @@ void connectWiFi() {
 
     Serial.print("Connecting to WiFi");
     WiFi.mode(WIFI_STA);
+    WiFi.disconnect(true);
+    delay(100);
     WiFi.begin(WIFI_SSID, WIFI_PASS);
 
     unsigned long startMs = millis();
@@ -55,14 +54,16 @@ void connectWiFi() {
         Serial.print("WiFi connected. IP: ");
         Serial.println(WiFi.localIP());
     } else {
-        Serial.println("WiFi connection timed out; will retry next cycle.");
+        Serial.printf("WiFi connection timed out (status=%d). Scanning 2.4GHz networks...\n", WiFi.status());
+        int n = WiFi.scanNetworks();
+        for (int i = 0; i < n; i++) {
+            Serial.printf("  [%d] %s (%d dBm)\n", i + 1, WiFi.SSID(i).c_str(), WiFi.RSSI(i));
+        }
+        WiFi.scanDelete();
     }
 }
 
 float readSupplyVoltage() {
-    // Default regulated 3.3V rail. Replace with ADC voltage divider reading if wired:
-    // int raw = analogRead(VOLTAGE_ADC_PIN);
-    // return (raw / 4095.0f) * 3.3f * 2.0f;
     return 3.3f;
 }
 
@@ -81,7 +82,7 @@ bool postReadingToSupabase(
     }
 
     WiFiClientSecure client;
-    client.setInsecure(); // For production, pin the Supabase root CA certificate.
+    client.setInsecure();
 
     HTTPClient http;
     String endpoint = String(SUPABASE_URL) + "/rest/v1/sensor_readings";
@@ -95,7 +96,6 @@ bool postReadingToSupabase(
     http.addHeader("Authorization", String("Bearer ") + SUPABASE_KEY);
     http.addHeader("Prefer", "return=minimal");
 
-    // Build JSON payload
     String payload = "{";
     payload += "\"device_id\":\"" + String(DEVICE_ID) + "\",";
     payload += "\"flow_rate\":" + String(flowRateLpm, 3) + ",";
@@ -111,7 +111,7 @@ bool postReadingToSupabase(
     payload += "\"firmware_version\":\"" + String(FIRMWARE_VERSION) + "\",";
     payload += "\"supply_voltage\":" + String(supplyVoltageV, 2);
 
-    // Phase 3: Optional water quality & auxiliary sensor hooks (uncomment when sensors are attached)
+    // Phase 3: Optional water quality hooks (uncomment when sensors are attached)
     // payload += ",\"battery_level\":100";
     // payload += ",\"flow_direction\":\"" + String(flowRateLpm > 0.0f ? "FORWARD" : "NONE") + "\"";
     // payload += ",\"water_temp_c\":24.5";
@@ -158,7 +158,6 @@ void loop() {
         return;
     }
 
-    // Atomically snapshot and reset pulse counter
     uint32_t pulses = 0;
     portENTER_CRITICAL(&pulseMux);
     pulses = pulseCount;

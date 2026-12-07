@@ -118,6 +118,7 @@ class SupabaseClient {
                     put("topic", "realtime:public:sensor_readings")
                     put("event", "phx_join")
                     put("payload", JSONObject().apply {
+                        put("access_token", SupabaseConfig.anonKey)
                         put("config", JSONObject().apply {
                             put("postgres_changes", JSONArray().apply {
                                 put(JSONObject().apply {

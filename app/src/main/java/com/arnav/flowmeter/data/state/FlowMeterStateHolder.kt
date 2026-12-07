@@ -109,6 +109,7 @@ class FlowMeterStateHolder(
     val uiState: StateFlow<FlowMeterUiState> = _uiState.asStateFlow()
 
     private var realtimeCollectJob: Job? = null
+    private var livePollJob: Job? = null
     private var stalenessTickerJob: Job? = null
 
     init {
@@ -290,6 +291,8 @@ class FlowMeterStateHolder(
     private fun stopAllStreams() {
         realtimeCollectJob?.cancel()
         realtimeCollectJob = null
+        livePollJob?.cancel()
+        livePollJob = null
         repository.stopRealtime()
     }
 
@@ -321,6 +324,23 @@ class FlowMeterStateHolder(
         realtimeCollectJob = scope.launch {
             repository.realtimeReadings.collect { incoming ->
                 ingestReading(incoming)
+            }
+        }
+
+        // Resilient REST polling fallback in case WebSocket is blocked or drops
+        livePollJob = scope.launch {
+            while (isActive) {
+                delay(2_500L)
+                val deviceId = _uiState.value.device?.deviceId
+                repository.getLatestReading(deviceId).getOrNull()?.let { latest ->
+                    val currentLatest = _uiState.value.latestReading
+                    if (currentLatest == null ||
+                        latest.id != currentLatest.id ||
+                        latest.timestampUtcMillis > currentLatest.timestampUtcMillis
+                    ) {
+                        ingestReading(latest)
+                    }
+                }
             }
         }
     }
