@@ -156,12 +156,12 @@ fun VolumeDetailScreen(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = latest?.let { FlowClassifier.formatDecimal(it.totalVolume, 2) } ?: "—",
+                            text = latest?.let { FlowClassifier.formatDecimal(uiState.convertVolume(it.totalVolume), 1) } ?: "—",
                             style = FlowMeterTypography.MetricPlaceholderLarge.copy(fontSize = 44.sp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Litres",
+                            text = uiState.flowUnit.volumeFullLabel,
                             style = FlowMeterTypography.UnitLabel.copy(fontSize = 18.sp),
                             modifier = Modifier.padding(bottom = 6.dp)
                         )
@@ -191,8 +191,8 @@ fun VolumeDetailScreen(
             ) {
                 DetailMetricCard(
                     title = "Today",
-                    value = if (hasHistory) FlowClassifier.formatDecimal(uiState.todayConsumptionLiters, 2) else "—",
-                    unit = "L",
+                    value = if (hasHistory) FlowClassifier.formatDecimal(uiState.convertVolume(uiState.todayConsumptionLiters), 1) else "—",
+                    unit = uiState.volumeUnitLabel,
                     subtitle = "Since midnight",
                     icon = { WaterDropIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
                     dataType = TelemetryDataType.CALCULATED,
@@ -201,8 +201,8 @@ fun VolumeDetailScreen(
 
                 DetailMetricCard(
                     title = "This Week",
-                    value = if (hasHistory) FlowClassifier.formatDecimal(weeklyVolume, 2) else "—",
-                    unit = "L",
+                    value = if (hasHistory) FlowClassifier.formatDecimal(uiState.convertVolume(weeklyVolume), 1) else "—",
+                    unit = uiState.volumeUnitLabel,
                     subtitle = "Current week",
                     icon = { CalendarIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
                     dataType = TelemetryDataType.CALCULATED,
@@ -218,8 +218,8 @@ fun VolumeDetailScreen(
             ) {
                 DetailMetricCard(
                     title = "This Month",
-                    value = if (hasHistory) FlowClassifier.formatDecimal(monthlyVolume, 2) else "—",
-                    unit = "L",
+                    value = if (hasHistory) FlowClassifier.formatDecimal(uiState.convertVolume(monthlyVolume), 1) else "—",
+                    unit = uiState.volumeUnitLabel,
                     subtitle = "Current cycle",
                     icon = { HistoryIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
                     dataType = TelemetryDataType.CALCULATED,
@@ -229,9 +229,9 @@ fun VolumeDetailScreen(
                 DetailMetricCard(
                     title = "Latest Session",
                     value = uiState.selectedSession?.let {
-                        FlowClassifier.formatDecimal(it.totalVolumeLiters, 2)
+                        FlowClassifier.formatDecimal(uiState.convertVolume(it.totalVolumeLiters), 1)
                     } ?: "—",
-                    unit = "L",
+                    unit = uiState.volumeUnitLabel,
                     subtitle = uiState.selectedSession?.label ?: "No active session",
                     icon = { ClockIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
                     dataType = TelemetryDataType.CALCULATED,

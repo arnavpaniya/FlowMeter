@@ -16,7 +16,7 @@ const char* DEVICE_ID     = "c03a33df-589a-43bb-847e-d803f84c7100";
 // ============================================================================
 constexpr uint8_t  FLOW_SENSOR_PIN      = 27;       // YF-S201 yellow signal pin
 constexpr float    CALIBRATION_FACTOR   = 450.0f;   // Pulses per liter (YF-S201)
-constexpr uint32_t SAMPLING_INTERVAL_MS = 2000UL;   // 2000 ms sampling window
+constexpr uint32_t SAMPLING_INTERVAL_MS = 1000UL;   // 1000 ms (1 sec) sampling window
 constexpr char     FIRMWARE_VERSION[]   = "1.1.0";
 
 // ============================================================================

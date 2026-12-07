@@ -75,12 +75,22 @@ enum class ConnectionState(val label: String) {
     NO_HISTORICAL_DATA("No Data")
 }
 
-enum class FlowUnit(val label: String, val shortLabel: String, val factorFromLpm: Double) {
-    LPM("Liters / min", "L/min", 1.0),
-    GPM("Gallons / min", "GPM", 0.2641720524),
-    LPH("Liters / hour", "L/h", 60.0);
+enum class FlowUnit(
+    val label: String,
+    val shortLabel: String,
+    val factorFromLpm: Double,
+    val volumeShortLabel: String = "L",
+    val volumeFullLabel: String = "Liters",
+    val volumeFactorFromLiters: Double = 1.0
+) {
+    ML_PER_SEC("Milliliters / sec", "mL/s", 1000.0 / 60.0, "mL", "Milliliters", 1000.0),
+    ML_PER_MIN("Milliliters / min", "mL/min", 1000.0, "mL", "Milliliters", 1000.0),
+    LPM("Liters / min", "L/min", 1.0, "L", "Liters", 1.0),
+    GPM("Gallons / min", "GPM", 0.2641720524, "gal", "Gallons", 0.2641720524),
+    LPH("Liters / hour", "L/h", 60.0, "L", "Liters", 1.0);
 
     fun convertFromLpm(lpm: Double): Double = lpm * factorFromLpm
+    fun convertVolumeFromLiters(liters: Double): Double = liters * volumeFactorFromLiters
 }
 
 enum class FlowDirection(val label: String) {

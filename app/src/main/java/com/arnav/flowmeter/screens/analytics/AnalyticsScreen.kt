@@ -240,7 +240,8 @@ fun AnalyticsScreen(
 
             ConsumptionBarChartCard(
                 granularity = uiState.selectedBucketGranularity,
-                buckets = uiState.activeBuckets
+                buckets = uiState.activeBuckets,
+                flowUnit = uiState.flowUnit
             )
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -369,8 +370,8 @@ fun AnalyticsScreen(
                     TelemetryRowDivider()
                     TelemetryRegisterRow(
                         label = "Total Period Volume",
-                        value = FlowClassifier.formatDecimal(summary.totalVolumeLiters, 2),
-                        unit = "L"
+                        value = FlowClassifier.formatDecimal(uiState.convertVolume(summary.totalVolumeLiters), 1),
+                        unit = uiState.volumeUnitLabel
                     )
                     TelemetryRowDivider()
                     TelemetryRegisterRow(
@@ -556,8 +557,8 @@ fun AnalyticsScreen(
                             TelemetryRowDivider()
                             TelemetryRegisterRow(
                                 label = "Session Volume",
-                                value = FlowClassifier.formatDecimal(session.totalVolumeLiters, 2),
-                                unit = "L"
+                                value = FlowClassifier.formatDecimal(uiState.convertVolume(session.totalVolumeLiters), 1),
+                                unit = uiState.volumeUnitLabel
                             )
                             TelemetryRowDivider()
                             TelemetryRegisterRow(
@@ -607,10 +608,11 @@ fun AnalyticsScreen(
 private fun ConsumptionBarChartCard(
     granularity: BucketGranularity,
     buckets: List<VolumeBucket>,
+    flowUnit: com.arnav.flowmeter.data.model.FlowUnit,
     modifier: Modifier = Modifier
 ) {
     val displayedBuckets = remember(buckets) { buckets.takeLast(12) }
-    val totalBucketVolume = displayedBuckets.sumOf { it.volumeLiters }
+    val totalBucketVolume = flowUnit.convertVolumeFromLiters(displayedBuckets.sumOf { it.volumeLiters })
 
     FlowMeterCard(
         modifier = modifier.fillMaxWidth(),
@@ -639,7 +641,7 @@ private fun ConsumptionBarChartCard(
                             style = FlowMeterTypography.CardHeaderTitle.copy(fontSize = 14.sp)
                         )
                         Text(
-                            text = "${displayedBuckets.size} bucket(s) · ${FlowClassifier.formatDecimal(totalBucketVolume, 2)} L total",
+                            text = "${displayedBuckets.size} bucket(s) · ${FlowClassifier.formatDecimal(totalBucketVolume, 1)} ${flowUnit.volumeShortLabel} total",
                             style = FlowMeterTypography.CardFooterText.copy(fontSize = 11.sp),
                             color = FlowMeterColors.TextSecondary
                         )
@@ -647,7 +649,7 @@ private fun ConsumptionBarChartCard(
                 }
 
                 StatusChip(
-                    text = "Liters",
+                    text = flowUnit.volumeFullLabel,
                     accentColor = FlowMeterColors.CyanAccent
                 )
             }

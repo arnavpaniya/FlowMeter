@@ -293,10 +293,10 @@ fun HomeScreen(
             ) {
                 SummaryMetricCard(
                     title = "Total Volume",
-                    unit = "L",
+                    unit = uiState.volumeUnitLabel,
                     icon = { WaterDropIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) },
                     dataType = TelemetryDataType.MEASURED,
-                    value = latest?.let { FlowClassifier.formatDecimal(it.totalVolume, 2) } ?: "—",
+                    value = latest?.let { FlowClassifier.formatDecimal(uiState.convertVolume(it.totalVolume), 1) } ?: "—",
                     subtitle = "Cumulative total",
                     onClick = onVolumeDetailClick,
                     modifier = Modifier.weight(1f)
@@ -328,10 +328,10 @@ fun HomeScreen(
             ) {
                 SummaryMetricCard(
                     title = "Today's Water",
-                    unit = "L",
+                    unit = uiState.volumeUnitLabel,
                     icon = { WaterDropIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent) },
                     dataType = TelemetryDataType.CALCULATED,
-                    value = if (hasTodayData) FlowClassifier.formatDecimal(uiState.todayConsumptionLiters, 2) else "—",
+                    value = if (hasTodayData) FlowClassifier.formatDecimal(uiState.convertVolume(uiState.todayConsumptionLiters), 1) else "—",
                     subtitle = "Today's consumption",
                     onClick = onVolumeDetailClick,
                     modifier = Modifier.weight(1f)

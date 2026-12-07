@@ -50,9 +50,9 @@ data class FlowMeterUiState(
     val thresholds: FlowThresholds = FlowThresholds(),
     val sessionDurationSeconds: Long = 0L,
     val calibrationFactorDefault: Double = 450.0,
-    val samplingIntervalDefaultSec: Double = 2.0,
+    val samplingIntervalDefaultSec: Double = 1.0,
     // Commercial Checklist 1: Overview & Live Monitoring
-    val flowUnit: FlowUnit = FlowUnit.LPM,
+    val flowUnit: FlowUnit = FlowUnit.ML_PER_SEC,
     val pipeDiameterMm: Double = 25.0,
     val flowDirection: FlowDirection = FlowDirection.NONE,
     val currentFlowVelocityMs: Double = 0.0,
@@ -90,7 +90,11 @@ data class FlowMeterUiState(
             BucketGranularity.MONTHLY -> monthlyBuckets
         }
 
+    val volumeUnitLabel: String
+        get() = flowUnit.volumeShortLabel
+
     fun convertFlowRate(flowRateLpm: Double): Double = flowUnit.convertFromLpm(flowRateLpm)
+    fun convertVolume(volumeLiters: Double): Double = flowUnit.convertVolumeFromLiters(volumeLiters)
 }
 
 /**
@@ -330,7 +334,7 @@ class FlowMeterStateHolder(
         // Resilient REST polling fallback in case WebSocket is blocked or drops
         livePollJob = scope.launch {
             while (isActive) {
-                delay(2_500L)
+                delay(1_000L)
                 val deviceId = _uiState.value.device?.deviceId
                 repository.getLatestReading(deviceId).getOrNull()?.let { latest ->
                     val currentLatest = _uiState.value.latestReading
@@ -410,7 +414,7 @@ class FlowMeterStateHolder(
         stalenessTickerJob?.cancel()
         stalenessTickerJob = scope.launch {
             while (isActive) {
-                delay(2_000L)
+                delay(1_000L)
                 _uiState.update { state ->
                     val now = System.currentTimeMillis()
                     val conn = FlowClassifier.evaluateConnectionState(

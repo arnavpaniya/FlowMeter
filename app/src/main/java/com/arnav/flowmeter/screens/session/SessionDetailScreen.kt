@@ -220,7 +220,7 @@ fun SessionDetailScreen(
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(
-                                        text = "${FlowClassifier.formatDecimal(session.totalVolumeLiters, 2)} L",
+                                        text = "${FlowClassifier.formatDecimal(uiState.convertVolume(session.totalVolumeLiters), 1)} ${uiState.volumeUnitLabel}",
                                         style = FlowMeterTypography.CardHeaderTitle.copy(
                                             fontSize = 13.sp,
                                             color = FlowMeterColors.CyanAccent
@@ -286,8 +286,8 @@ fun SessionDetailScreen(
                     TelemetryRowDivider()
                     TelemetryRegisterRow(
                         label = "Cumulative Session Volume",
-                        value = selectedSession?.let { FlowClassifier.formatDecimal(it.totalVolumeLiters, 2) } ?: "—",
-                        unit = if (selectedSession != null) "L" else "",
+                        value = selectedSession?.let { FlowClassifier.formatDecimal(uiState.convertVolume(it.totalVolumeLiters), 1) } ?: "—",
+                        unit = if (selectedSession != null) uiState.volumeUnitLabel else "",
                         tag = TelemetryDataType.CALCULATED
                     )
                     TelemetryRowDivider()

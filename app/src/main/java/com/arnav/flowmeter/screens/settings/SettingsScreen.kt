@@ -257,7 +257,7 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     val unitOptions = FlowUnit.entries
                     SegmentedSelector(
-                        options = unitOptions.map { it.name },
+                        options = unitOptions.map { it.shortLabel },
                         selectedIndex = unitOptions.indexOf(uiState.flowUnit).coerceAtLeast(0),
                         onSelect = { idx -> onSelectFlowUnit(unitOptions[idx]) }
                     )

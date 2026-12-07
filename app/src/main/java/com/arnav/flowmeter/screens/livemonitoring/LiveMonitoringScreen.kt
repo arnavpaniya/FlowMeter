@@ -266,8 +266,8 @@ fun LiveMonitoringScreen(
 
                 DetailMetricCard(
                     title = "Total Volume",
-                    value = latest?.let { FlowClassifier.formatDecimal(it.totalVolume, 2) } ?: "—",
-                    unit = "L",
+                    value = latest?.let { FlowClassifier.formatDecimal(uiState.convertVolume(it.totalVolume), 1) } ?: "—",
+                    unit = uiState.volumeUnitLabel,
                     subtitle = "Cumulative water",
                     icon = { WaterDropIcon(size = 16.dp, tint = FlowMeterColors.CyanAccent) },
                     dataType = TelemetryDataType.MEASURED,
