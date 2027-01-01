@@ -37,7 +37,8 @@ class SupabaseClient {
     private val _realtimeReadings = MutableSharedFlow<SensorReading>(extraBufferCapacity = 64)
     val realtimeReadings: SharedFlow<SensorReading> = _realtimeReadings.asSharedFlow()
 
-    private var webSocket: WebSocket? = null
+    private var reconnectJob: Job? = null
+    @Volatile private var webSocket: WebSocket? = null
     private var heartbeatJob: Job? = null
     private var refCounter = 1
 
@@ -92,18 +93,23 @@ class SupabaseClient {
             if (!deviceId.isNullOrBlank()) {
                 sb.append("&device_id=eq.${URLEncoder.encode(deviceId, "UTF-8")}")
             }
-            sb.append("&order=timestamp.asc&limit=$limit")
-
-            val body = executeGet(sb.toString())
-            val array = JSONArray(body)
+            require(limit > 0)
+            sb.append("&order=timestamp.asc,id.asc&limit=$limit")
             buildList {
-                for (i in 0 until array.length()) {
-                    parseReading(array.optJSONObject(i))?.let { add(it) }
+                var offset = 0
+                while (true) {
+                    val page = JSONArray(executeGet("$sb&offset=$offset"))
+                    for (i in 0 until page.length()) {
+                        parseReading(page.optJSONObject(i))?.let { add(it) }
+                    }
+                    offset += page.length()
+                    if (page.length() < limit) break
                 }
             }
         }
     }
 
+    @Synchronized
     fun startRealtimeSubscription(scope: CoroutineScope) {
         if (!SupabaseConfig.isConfigured) return
         stopRealtimeSubscription()
@@ -118,7 +124,9 @@ class SupabaseClient {
                     put("topic", "realtime:public:sensor_readings")
                     put("event", "phx_join")
                     put("payload", JSONObject().apply {
-                        put("access_token", SupabaseConfig.anonKey)
+                        if (SupabaseConfig.anonKey.startsWith("eyJ")) {
+                            put("access_token", SupabaseConfig.anonKey)
+                        }
                         put("config", JSONObject().apply {
                             put("postgres_changes", JSONArray().apply {
                                 put(JSONObject().apply {
@@ -165,16 +173,32 @@ class SupabaseClient {
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                heartbeatJob?.cancel()
+                reconnect(webSocket, scope)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                heartbeatJob?.cancel()
+                reconnect(webSocket, scope)
             }
         })
     }
 
+    @Synchronized
+    private fun reconnect(socket: WebSocket, scope: CoroutineScope) {
+        if (socket !== webSocket) return
+        heartbeatJob?.cancel()
+        reconnectJob?.cancel()
+        reconnectJob = scope.launch {
+            delay(3000L)
+            synchronized(this@SupabaseClient) {
+                if (isActive && webSocket === socket) startRealtimeSubscription(scope)
+            }
+        }
+    }
+
+    @Synchronized
     fun stopRealtimeSubscription() {
+        reconnectJob?.cancel()
+        reconnectJob = null
         heartbeatJob?.cancel()
         heartbeatJob = null
         webSocket?.close(1000, "Client closed")
@@ -185,7 +209,7 @@ class SupabaseClient {
         val request = Request.Builder()
             .url(url)
             .addHeader("apikey", SupabaseConfig.anonKey)
-            .addHeader("Authorization", "Bearer ${SupabaseConfig.anonKey}")
+            .apply { if (SupabaseConfig.anonKey.startsWith("eyJ")) addHeader("Authorization", "Bearer ${SupabaseConfig.anonKey}") }
             .addHeader("Accept", "application/json")
             .get()
             .build()
@@ -267,7 +291,13 @@ class SupabaseClient {
             phLevel = ph,
             tdsPpm = tds,
             ecUsCm = ec,
-            flowDirection = direction
+            flowDirection = direction,
+            bootId = optStringNullable(obj, "boot_id"),
+            sampleMs = optLongNullable(obj, "sample_ms"),
+            totalPulses = optLongNullable(obj, "total_pulses"),
+            fallingEdges = optLongNullable(obj, "falling_edges"),
+            signalHigh = obj.opt("signal_high") as? Boolean,
+            resetReason = optIntNullable(obj, "reset_reason")
         )
     }
 

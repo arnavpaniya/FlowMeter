@@ -1,54 +1,34 @@
 package com.arnav.flowmeter.screens.device
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.arnav.flowmeter.branding.colors.FlowMeterColors
 import com.arnav.flowmeter.branding.typography.FlowMeterTypography
-import com.arnav.flowmeter.components.buttons.CircularIconButton
-import com.arnav.flowmeter.components.cards.DeviceConnectionCard
+import com.arnav.flowmeter.components.buttons.SecondaryButton
 import com.arnav.flowmeter.components.cards.FlowMeterCard
-import com.arnav.flowmeter.components.cards.TelemetryRegisterRow
-import com.arnav.flowmeter.components.cards.TelemetryRowDivider
-import com.arnav.flowmeter.components.icons.ChevronLeftIcon
-import com.arnav.flowmeter.components.icons.ChevronRightIcon
-import com.arnav.flowmeter.components.icons.HistoryIcon
-import com.arnav.flowmeter.components.icons.InfoSquareIcon
-import com.arnav.flowmeter.components.icons.ShieldCheckIcon
-import com.arnav.flowmeter.components.icons.WaterDropIcon
-import com.arnav.flowmeter.components.icons.WifiIcon
-import com.arnav.flowmeter.components.status.TelemetryDataType
-import com.arnav.flowmeter.components.status.TelemetryTagChip
-import com.arnav.flowmeter.components.waves.HeaderAtmosphericWaves
+import com.arnav.flowmeter.components.cards.Info
+import com.arnav.flowmeter.components.cards.InfoCard
+import com.arnav.flowmeter.components.cards.reading
+import com.arnav.flowmeter.components.icons.FlowIcon
+import com.arnav.flowmeter.components.icons.FlowIcons
+import com.arnav.flowmeter.components.layout.DetailScreen
+import com.arnav.flowmeter.components.layout.SectionHeader
+import com.arnav.flowmeter.components.status.StatusLabel
+import com.arnav.flowmeter.components.status.connectionColor
+import com.arnav.flowmeter.components.status.connectionLabel
+import com.arnav.flowmeter.components.status.freshnessText
 import com.arnav.flowmeter.data.domain.FlowClassifier
-import com.arnav.flowmeter.data.model.ConnectionState
+import com.arnav.flowmeter.components.displayNumber
 import com.arnav.flowmeter.data.state.FlowMeterUiState
+
+private const val NotInstalled = "Not installed"
 
 @Composable
 fun DeviceScreen(
@@ -58,285 +38,71 @@ fun DeviceScreen(
     onRefreshClick: () -> Unit = {}
 ) {
     BackHandler(onBack = onBackClick)
-    val scrollState = rememberScrollState()
     val latest = uiState.latestReading
     val device = uiState.device
+    fun decimal(value: Double?, places: Int) = value?.let { displayNumber(it, places) }
 
-    val badgeColor = when (uiState.connectionState) {
-        ConnectionState.CONNECTED_RECEIVING -> Color(0xFF34D399)
-        ConnectionState.CONNECTED_NO_FLOW -> FlowMeterColors.CyanAccent
-        ConnectionState.STALE_DATA -> Color(0xFFFBBF24)
-        ConnectionState.DISCONNECTED, ConnectionState.DATABASE_ERROR -> Color(0xFFF43F5E)
-        else -> FlowMeterColors.TextSecondary
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(FlowMeterColors.BackgroundDark)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .verticalScroll(scrollState)
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 150.dp)
-        ) {
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CircularIconButton(
-                    icon = { ChevronLeftIcon(size = 18.dp, tint = FlowMeterColors.TextPrimary) },
-                    size = 38.dp,
-                    onClick = onBackClick
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Device Status",
-                            style = FlowMeterTypography.GreetingName.copy(fontSize = 22.sp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        TelemetryTagChip(type = TelemetryDataType.DEVICE)
+    DetailScreen(title = "Device", onBackClick = onBackClick, modifier = modifier) {
+        FlowMeterCard(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FlowIcon(FlowIcons.Sensor, size = 28.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(text = device?.deviceName ?: "ESP32 FlowMeter", style = FlowMeterTypography.Heading)
+                        Text(text = uiState.freshnessText, style = FlowMeterTypography.Caption)
                     }
-                    Text(
-                        text = "ESP32 Wi-Fi & Supabase telemetry link",
-                        style = FlowMeterTypography.GreetingSubtext
-                    )
+                    StatusLabel(uiState.connectionLabel, uiState.connectionColor)
                 }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            HeaderAtmosphericWaves(modifier = Modifier.fillMaxWidth(), height = 28.dp)
-            Spacer(modifier = Modifier.height(14.dp))
-
-            DeviceConnectionCard(
-                deviceTitle = device?.deviceName ?: "ESP32 FlowMeter",
-                statusSubtitle = if (uiState.isMonitoringActive) {
-                    "Monitoring Active · ${device?.location ?: "Unassigned"}"
-                } else {
-                    "Monitoring Inactive · ${uiState.connectionState.label}"
-                },
-                statusBadgeText = uiState.connectionState.label,
-                statusBadgeColor = badgeColor,
-                onConnectClick = onRefreshClick
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            FlowMeterCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(FlowMeterColors.DarkBlueIconBg),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                InfoSquareIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent)
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(text = "Device Identity", style = FlowMeterTypography.CardHeaderTitle)
-                        }
-                        TelemetryTagChip(type = TelemetryDataType.DEVICE)
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    TelemetryRegisterRow(label = "Device Name", value = device?.deviceName ?: "—", tag = TelemetryDataType.DEVICE)
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(label = "Location", value = device?.location ?: "—", tag = TelemetryDataType.DEVICE)
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(
-                        label = "Device ID",
-                        value = device?.deviceId ?: "—",
-                        tag = TelemetryDataType.DEVICE
-                    )
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(
-                        label = "Device Status",
-                        value = when (device?.status) {
-                            true -> "Active"
-                            false -> "Inactive"
-                            null -> "—"
-                        },
-                        tag = TelemetryDataType.DEVICE
-                    )
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(
-                        label = "Sensor Health",
-                        value = uiState.sensorHealthLabel,
-                        tag = TelemetryDataType.QUALITY
-                    )
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(
-                        label = "Calibration Status",
-                        value = uiState.calibrationStatusLabel,
-                        tag = TelemetryDataType.DEVICE
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            FlowMeterCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(FlowMeterColors.DarkBlueIconBg),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                WifiIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent)
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(text = "Device Health & Telemetry", style = FlowMeterTypography.CardHeaderTitle)
-                        }
-                        TelemetryTagChip(type = TelemetryDataType.QUALITY)
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    TelemetryRegisterRow(
-                        label = "Connection State",
-                        value = uiState.connectionState.label,
-                        tag = TelemetryDataType.QUALITY
-                    )
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(
-                        label = "Wi-Fi Signal Strength",
-                        value = latest?.rssiDbm?.toString() ?: "—",
-                        unit = if (latest?.rssiDbm != null) "dBm" else "",
-                        tag = TelemetryDataType.DEVICE
-                    )
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(
-                        label = "Supply Voltage",
-                        value = latest?.supplyVoltageV?.let { FlowClassifier.formatDecimal(it, 2) } ?: "—",
-                        unit = if (latest?.supplyVoltageV != null) "V" else "",
-                        tag = TelemetryDataType.DEVICE
-                    )
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(
-                        label = "Battery Level",
-                        value = latest?.batteryPercent?.toString() ?: "—",
-                        unit = if (latest?.batteryPercent != null) "%" else "",
-                        tag = TelemetryDataType.DEVICE
-                    )
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(
-                        label = "Device Uptime",
-                        value = latest?.uptimeSec?.let { formatUptime(it) } ?: "—",
-                        tag = TelemetryDataType.DEVICE
-                    )
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(
-                        label = "Firmware Version",
-                        value = latest?.firmwareVersion ?: "—",
-                        tag = TelemetryDataType.DEVICE
-                    )
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(
-                        label = "Last Synchronization Time",
-                        value = latest?.let { FlowClassifier.formatLocalFullDateTime(it.timestampUtcMillis) } ?: "—",
-                        tag = TelemetryDataType.QUALITY
-                    )
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(
-                        label = "Stale Timeout",
-                        value = uiState.thresholds.staleTimeoutSeconds.toString(),
-                        unit = "s",
-                        tag = TelemetryDataType.DEVICE
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            FlowMeterCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(FlowMeterColors.DarkBlueIconBg),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                WaterDropIcon(size = 18.dp, tint = FlowMeterColors.CyanAccent)
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(text = "Water Parameters (Optional Sensors)", style = FlowMeterTypography.CardHeaderTitle)
-                        }
-                        TelemetryTagChip(type = TelemetryDataType.QUALITY)
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    TelemetryRegisterRow(
-                        label = "Water Temperature",
-                        value = latest?.waterTempC?.let { FlowClassifier.formatDecimal(it, 1) } ?: "Not Installed",
-                        unit = if (latest?.waterTempC != null) "°C" else "",
-                        tag = TelemetryDataType.QUALITY
-                    )
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(
-                        label = "Water Pressure",
-                        value = latest?.waterPressureBar?.let { FlowClassifier.formatDecimal(it, 2) } ?: "Not Installed",
-                        unit = if (latest?.waterPressureBar != null) "bar" else "",
-                        tag = TelemetryDataType.QUALITY
-                    )
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(
-                        label = "Turbidity",
-                        value = latest?.turbidityNtu?.let { FlowClassifier.formatDecimal(it, 2) } ?: "Not Installed",
-                        unit = if (latest?.turbidityNtu != null) "NTU" else "",
-                        tag = TelemetryDataType.QUALITY
-                    )
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(
-                        label = "pH Level",
-                        value = latest?.phLevel?.let { FlowClassifier.formatDecimal(it, 2) } ?: "Not Installed",
-                        unit = if (latest?.phLevel != null) "pH" else "",
-                        tag = TelemetryDataType.QUALITY
-                    )
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(
-                        label = "TDS",
-                        value = latest?.tdsPpm?.let { FlowClassifier.formatDecimal(it, 0) } ?: "Not Installed",
-                        unit = if (latest?.tdsPpm != null) "ppm" else "",
-                        tag = TelemetryDataType.QUALITY
-                    )
-                    TelemetryRowDivider()
-                    TelemetryRegisterRow(
-                        label = "Electrical Conductivity",
-                        value = latest?.ecUsCm?.let { FlowClassifier.formatDecimal(it, 0) } ?: "Not Installed",
-                        unit = if (latest?.ecUsCm != null) "µS/cm" else "",
-                        tag = TelemetryDataType.QUALITY
-                    )
-                }
+                SecondaryButton("Refresh", onClick = onRefreshClick, modifier = Modifier.fillMaxWidth())
             }
         }
+
+        SectionHeader("Identity")
+        InfoCard(
+            listOf(
+                Info("Location", device?.location ?: "—"),
+                Info("Device ID", device?.deviceId ?: "—"),
+                Info(
+                    "Registration",
+                    when (device?.status) {
+                        true -> "Active"
+                        false -> "Inactive"
+                        null -> "—"
+                    }
+                ),
+                Info("Firmware", latest?.firmwareVersion ?: "—"),
+                Info("Calibration", uiState.calibrationStatusLabel)
+            )
+        )
+
+        SectionHeader("Health")
+        InfoCard(
+            listOf(
+                Info("Connection", uiState.connectionState.label),
+                Info("Sensor", uiState.sensorHealthLabel),
+                Info("Wi-Fi signal", reading(latest?.rssiDbm?.toString(), "dBm")),
+                Info("Supply voltage", reading(decimal(latest?.supplyVoltageV, 2), "V")),
+                Info("Battery", reading(latest?.batteryPercent?.toString(), "%")),
+                Info("Uptime", latest?.uptimeSec?.let { formatUptime(it) } ?: "—"),
+                Info("Last sync", latest?.let { FlowClassifier.formatLocalFullDateTime(it.timestampUtcMillis) } ?: "—"),
+                Info("Marked stale after", "${uiState.thresholds.staleTimeoutSeconds} s")
+            )
+        )
+
+        SectionHeader("Water quality", note = "Optional sensors")
+        InfoCard(
+            listOf(
+                Info("Temperature", reading(decimal(latest?.waterTempC, 1), "°C", NotInstalled)),
+                Info("Pressure", reading(decimal(latest?.waterPressureBar, 2), "bar", NotInstalled)),
+                Info("Turbidity", reading(decimal(latest?.turbidityNtu, 2), "NTU", NotInstalled)),
+                Info("pH", decimal(latest?.phLevel, 2) ?: NotInstalled),
+                Info("Dissolved solids", reading(decimal(latest?.tdsPpm, 0), "ppm", NotInstalled)),
+                Info("Conductivity", reading(decimal(latest?.ecUsCm, 0), "µS/cm", NotInstalled))
+            )
+        )
     }
 }
 

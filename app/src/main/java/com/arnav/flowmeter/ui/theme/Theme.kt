@@ -6,20 +6,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
 import com.arnav.flowmeter.branding.colors.FlowMeterColors
-import com.arnav.flowmeter.theme.dark.FlowMeterDarkColorScheme
-import com.arnav.flowmeter.theme.light.FlowMeterLightColorScheme
+import com.arnav.flowmeter.theme.dark.flowMeterDarkColorScheme
+import com.arnav.flowmeter.theme.light.flowMeterLightColorScheme
 
 @Composable
 fun FlowMeterTheme(
     themeIndex: Int = 1, // 0: Light, 1: Dark, 2: System
     fontSizeIndex: Int = 1, // 0: Small (90%), 1: Default (100%), 2: Large (115%)
-    accentIndex: Int = 0, // 0: Electric Azure, 1: Cyan Glow, 2: Ocean Deep, 3: Aquamarine
+    accentIndex: Int = 0, // index into FlowMeterColors.Accents
     content: @Composable () -> Unit
 ) {
     val darkTheme = when (themeIndex) {
@@ -30,7 +29,7 @@ fun FlowMeterTheme(
 
     FlowMeterColors.applyAppearance(isDark = darkTheme, accentIndex = accentIndex)
 
-    val colorScheme = if (darkTheme) FlowMeterDarkColorScheme else FlowMeterLightColorScheme
+    val colorScheme = if (darkTheme) flowMeterDarkColorScheme() else flowMeterLightColorScheme()
 
     val fontScaleMultiplier = when (fontSizeIndex) {
         0 -> 0.90f
@@ -47,8 +46,6 @@ fun FlowMeterTheme(
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            window.statusBarColor = FlowMeterColors.BackgroundDark.toArgb()
-            window.navigationBarColor = FlowMeterColors.BackgroundDark.toArgb()
             WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
             WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !darkTheme
         }

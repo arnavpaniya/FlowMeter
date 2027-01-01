@@ -182,8 +182,7 @@ object FlowClassifier {
             val end = group.last().timestampUtcMillis
             val durationSec = max(1L, (end - start) / 1000L)
             val flowValues = group.map { it.flowRate }
-            val volumeDelta = max(0.0, group.last().totalVolume - group.first().totalVolume)
-            val totalVol = if (volumeDelta > 0.0) volumeDelta else group.last().totalVolume
+            val totalVol = computeVolumeLiters(group)
 
             MonitoringSession(
                 id = "session_${idx + 1}_$start",
@@ -243,7 +242,8 @@ object FlowClassifier {
         for (i in 1 until sorted.size) {
             val prev = sorted[i - 1].totalVolume
             val curr = sorted[i].totalVolume
-            total += if (curr >= prev) (curr - prev) else curr
+            val reboot = sorted[i].bootId != null && sorted[i - 1].bootId != sorted[i].bootId
+            total += if (reboot || curr < prev) curr else curr - prev
         }
         return max(0.0, total)
     }
@@ -599,8 +599,8 @@ object FlowClassifier {
             connectionState == ConnectionState.STALE_DATA -> "Degraded (Stale)"
             latestReading?.supplyVoltageV != null && latestReading.supplyVoltageV < 3.0 -> "Low Voltage"
             latestReading?.rssiDbm != null && latestReading.rssiDbm < -85 -> "Weak Signal"
-            connectionState == ConnectionState.CONNECTED_RECEIVING ||
-                connectionState == ConnectionState.CONNECTED_NO_FLOW -> "Healthy"
+            connectionState == ConnectionState.CONNECTED_NO_FLOW -> "Online · No pulses"
+            connectionState == ConnectionState.CONNECTED_RECEIVING -> "Pulses detected"
             else -> "Checking..."
         }
     }
@@ -611,7 +611,7 @@ object FlowClassifier {
     ): String {
         val factor = latestReading?.calibrationFactor
         return if (factor != null) {
-            "Calibrated (${formatDecimal(factor, 1)} p/L)"
+            "Configured (${formatDecimal(factor, 1)} p/L)"
         } else {
             "Default (${formatDecimal(defaultFactor, 1)} p/L)"
         }

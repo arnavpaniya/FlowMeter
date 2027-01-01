@@ -1,112 +1,46 @@
 package com.arnav.flowmeter.branding.typography
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.arnav.flowmeter.branding.colors.FlowMeterColors
 
+/**
+ * Type scale. Styles are computed on read so their colours follow theme changes.
+ * Anything numeric uses tabular figures so live values don't jitter as digits change.
+ */
 object FlowMeterTypography {
-    val AppBrandTitle = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
-        letterSpacing = 0.5.sp,
-        color = FlowMeterColors.TextPrimary
-    )
-    
-    val GreetingSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        letterSpacing = 0.2.sp,
-        color = FlowMeterColors.TextSecondary
-    )
-    
-    val GreetingName = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = 28.sp,
-        letterSpacing = (-0.5).sp,
-        color = FlowMeterColors.TextPrimary
-    )
-    
-    val GreetingSubtext = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        letterSpacing = 0.1.sp,
-        color = FlowMeterColors.TextSecondary
-    )
-    
-    val CardHeaderTitle = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        letterSpacing = 0.15.sp,
-        color = FlowMeterColors.TextPrimary
-    )
-    
-    val MetricPlaceholderLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 42.sp,
-        letterSpacing = 1.sp,
-        color = FlowMeterColors.TextPrimary
-    )
-    
-    val MetricPlaceholderMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
-        letterSpacing = 0.5.sp,
-        color = FlowMeterColors.TextPrimary
-    )
-    
-    val UnitLabel = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        letterSpacing = 0.2.sp,
-        color = FlowMeterColors.TextSecondary
-    )
-    
-    val CardFooterText = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        letterSpacing = 0.1.sp,
-        color = FlowMeterColors.TextSecondary
-    )
-    
-    val StatusBadgeText = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        letterSpacing = 0.2.sp,
-        color = FlowMeterColors.StatusWaitingText
-    )
-    
-    val NavLabel = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        letterSpacing = 0.2.sp
-    )
-    
-    val ButtonText = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        letterSpacing = 0.2.sp,
-        color = FlowMeterColors.TextPrimary
-    )
+    /** The single dominant reading on a screen. */
+    val Display get() = style(60.sp, FontWeight.Medium, FlowMeterColors.TextPrimary, tracking = -0.03f, numeric = true)
+    val ScreenTitle get() = style(26.sp, FontWeight.SemiBold, FlowMeterColors.TextPrimary, tracking = -0.01f, line = 32.sp)
+    val BarTitle get() = style(18.sp, FontWeight.SemiBold, FlowMeterColors.TextPrimary, line = 24.sp)
+    val Heading get() = style(15.sp, FontWeight.SemiBold, FlowMeterColors.TextPrimary, line = 20.sp)
+    val Metric get() = style(22.sp, FontWeight.Medium, FlowMeterColors.TextPrimary, tracking = -0.01f, numeric = true)
+    val Body get() = style(14.sp, FontWeight.Normal, FlowMeterColors.TextPrimary, line = 20.sp)
+    val BodySecondary get() = style(14.sp, FontWeight.Normal, FlowMeterColors.TextSecondary, line = 20.sp)
+    val Value get() = style(14.sp, FontWeight.Medium, FlowMeterColors.TextPrimary, line = 20.sp, numeric = true)
+    val Label get() = style(13.sp, FontWeight.Medium, FlowMeterColors.TextSecondary, line = 18.sp)
+    val Caption get() = style(12.sp, FontWeight.Normal, FlowMeterColors.TextMuted, line = 16.sp, numeric = true)
+    val Button get() = style(14.sp, FontWeight.SemiBold, FlowMeterColors.TextPrimary, line = 20.sp)
 
-    val CardSectionTitle = TextStyle(
+    private fun style(
+        size: TextUnit,
+        weight: FontWeight,
+        color: Color,
+        tracking: Float = 0f,
+        line: TextUnit = TextUnit.Unspecified,
+        numeric: Boolean = false
+    ) = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 12.sp,
-        letterSpacing = 1.2.sp,
-        color = FlowMeterColors.TextSecondary
+        fontWeight = weight,
+        fontSize = size,
+        lineHeight = line,
+        letterSpacing = tracking.em,
+        color = color,
+        fontFeatureSettings = if (numeric) "tnum" else null
     )
 }

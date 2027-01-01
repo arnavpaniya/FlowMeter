@@ -42,7 +42,13 @@ data class SensorReading(
     val phLevel: Double? = null,
     val tdsPpm: Double? = null,
     val ecUsCm: Double? = null,
-    val flowDirection: String? = null
+    val flowDirection: String? = null,
+    val bootId: String? = null,
+    val sampleMs: Long? = null,
+    val totalPulses: Long? = null,
+    val fallingEdges: Long? = null,
+    val signalHigh: Boolean? = null,
+    val resetReason: Int? = null
 )
 
 /**

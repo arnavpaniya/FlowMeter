@@ -13,3 +13,6 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+/esp32/FlowMeter_ESP32/Secrets.h
+.kotlin/sessions/

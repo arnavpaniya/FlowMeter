@@ -1,17 +1,8 @@
 package com.arnav.flowmeter.theme.light
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.ui.graphics.Color
+import com.arnav.flowmeter.theme.withFlowMeterTokens
 
-val FlowMeterLightColorScheme = lightColorScheme(
-    primary = Color(0xFF0077E6),
-    secondary = Color(0xFF0284C7),
-    tertiary = Color(0xFF00A3FF),
-    background = Color(0xFFF8FAFC),
-    surface = Color(0xFFFFFFFF),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF0F172A),
-    onSurface = Color(0xFF0F172A)
-)
+/** Built on each call so Material components pick up the current accent. */
+fun flowMeterLightColorScheme(): ColorScheme = lightColorScheme().withFlowMeterTokens()

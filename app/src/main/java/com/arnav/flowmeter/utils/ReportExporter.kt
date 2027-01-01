@@ -174,7 +174,7 @@ object ReportPdfRenderer {
             writer.drawSectionHeader("Today's Consumption")
             writer.drawKeyValue(
                 "Total Volume",
-                "${FlowClassifier.formatDecimal(data.todayConsumptionLiters, 2)} L"
+                "${FlowClassifier.formatDecimal(data.flowUnit.convertVolumeFromLiters(data.todayConsumptionLiters), 2)} ${data.flowUnit.volumeShortLabel}"
             )
             writer.drawKeyValue(
                 "Average Flow Rate",
@@ -203,7 +203,7 @@ object ReportPdfRenderer {
             )
             writer.drawKeyValue(
                 "Period Volume",
-                "${FlowClassifier.formatDecimal(summary.totalVolumeLiters, 2)} L"
+                "${FlowClassifier.formatDecimal(data.flowUnit.convertVolumeFromLiters(summary.totalVolumeLiters), 2)} ${data.flowUnit.volumeShortLabel}"
             )
             writer.drawKeyValue("Peak Usage Window", summary.peakUsageWindow)
             writer.drawKeyValue(
@@ -239,7 +239,7 @@ object ReportPdfRenderer {
                     val maxConv = FlowClassifier.formatDecimal(data.flowUnit.convertFromLpm(session.maxFlowRate), 2)
                     writer.drawBullet(
                         "${session.label}: ${FlowClassifier.formatDuration(session.durationSeconds)}, " +
-                            "${FlowClassifier.formatDecimal(session.totalVolumeLiters, 2)} L, " +
+                            "${FlowClassifier.formatDecimal(data.flowUnit.convertVolumeFromLiters(session.totalVolumeLiters), 2)} ${data.flowUnit.volumeShortLabel}, " +
                             "avg $avgConv / max $maxConv $unitLabel"
                     )
                 }

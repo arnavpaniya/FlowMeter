@@ -1,20 +1,8 @@
 package com.arnav.flowmeter.theme.dark
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.ui.graphics.Color
-import com.arnav.flowmeter.branding.colors.FlowMeterColors
+import com.arnav.flowmeter.theme.withFlowMeterTokens
 
-val FlowMeterDarkColorScheme = darkColorScheme(
-    primary = FlowMeterColors.ElectricBlue,
-    secondary = FlowMeterColors.CyanAccent,
-    tertiary = FlowMeterColors.DeepBlue,
-    background = FlowMeterColors.BackgroundDark,
-    surface = FlowMeterColors.CardBackground,
-    surfaceVariant = FlowMeterColors.CardSurface,
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = FlowMeterColors.TextPrimary,
-    onSurface = FlowMeterColors.TextPrimary,
-    onSurfaceVariant = FlowMeterColors.TextSecondary
-)
+/** Built on each call so Material components pick up the current accent. */
+fun flowMeterDarkColorScheme(): ColorScheme = darkColorScheme().withFlowMeterTokens()

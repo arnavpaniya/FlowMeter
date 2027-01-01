@@ -1,13 +1,6 @@
 package com.arnav.flowmeter.components.navigation
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,223 +8,113 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.arnav.flowmeter.branding.colors.FlowMeterColors
 import com.arnav.flowmeter.branding.typography.FlowMeterTypography
-import com.arnav.flowmeter.components.icons.AnalyticsNavIcon
-import com.arnav.flowmeter.components.icons.BellIcon
-import com.arnav.flowmeter.components.icons.HomeNavIcon
-import com.arnav.flowmeter.components.icons.SettingsGearIcon
+import com.arnav.flowmeter.components.icons.FlowIcon
+import com.arnav.flowmeter.components.icons.FlowIcons
 
-enum class NavigationTab(val title: String) {
-    HOME("Home"),
-    ANALYTICS("Analytics"),
-    ALERTS("Alerts"),
-    SETTINGS("Settings")
+enum class NavigationTab(val title: String, val icon: ImageVector) {
+    HOME("Home", FlowIcons.Home),
+    ANALYTICS("Analytics", FlowIcons.Analytics),
+    ALERTS("Alerts", FlowIcons.Alerts),
+    SETTINGS("Settings", FlowIcons.Settings)
 }
 
-/**
- * High-fidelity Floating Pill Navigation Bar.
- * Floats gracefully above the bottom navigation/gesture area with dark navy surface,
- * subtle blue border, restrained glow, and refined active tab illumination.
- */
+/** Docked navigation. Content sits above it, never underneath. */
 @Composable
-fun FloatingBottomNavBar(
-    selectedTab: NavigationTab = NavigationTab.HOME,
-    onTabSelected: (NavigationTab) -> Unit = {},
+fun BottomNavBar(
+    selectedTab: NavigationTab,
+    hasActiveAlert: Boolean,
+    onTabSelected: (NavigationTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Outer container with gentle background gradient scrim for seamless scroll transitions
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        FlowMeterColors.BackgroundDark.copy(alpha = 0.80f),
-                        FlowMeterColors.BackgroundDark.copy(alpha = 0.98f)
-                    )
-                )
-            )
-            .padding(horizontal = 24.dp)
-            .padding(top = 8.dp, bottom = 14.dp)
+            .background(FlowMeterColors.Surface)
     ) {
-        // Floating Pill Shell
-        Box(
+        HorizontalDivider(color = FlowMeterColors.Outline)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                // Ambient 3D drop shadow
-                .shadow(
-                    elevation = 16.dp,
-                    shape = CircleShape,
-                    spotColor = Color(0xCC000000),
-                    ambientColor = Color(0x66000000)
-                )
-                // Soft blue glow shadow
-                .shadow(
-                    elevation = 6.dp,
-                    shape = CircleShape,
-                    spotColor = FlowMeterColors.ElectricBlue.copy(alpha = 0.22f),
-                    ambientColor = FlowMeterColors.CyanAccent.copy(alpha = 0.12f)
-                )
-                .clip(CircleShape)
-                // Solid Opaque Dark Navy Background
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFF141F32),
-                            Color(0xFF0F1728),
-                            Color(0xFF0B111E)
-                        )
-                    )
-                )
-                // Subtle blue border
-                .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0x6638BDF8), // Top subtle highlight rim
-                            Color(0x2900A3FF),
-                            Color(0x14000000)
-                        )
-                    ),
-                    shape = CircleShape
-                )
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .navigationBarsPadding()
+                .height(64.dp)
+                .selectableGroup()
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceAround,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                NavigationTab.values().forEach { tab ->
-                    val isSelected = tab == selectedTab
-                    FloatingNavBarItem(
-                        tab = tab,
-                        isSelected = isSelected,
-                        onClick = { onTabSelected(tab) }
-                    )
-                }
+            NavigationTab.entries.forEach { tab ->
+                NavItem(
+                    tab = tab,
+                    selected = tab == selectedTab,
+                    showBadge = tab == NavigationTab.ALERTS && hasActiveAlert,
+                    onClick = { onTabSelected(tab) },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
 }
 
-/**
- * Refined floating navigation item with restrained active illumination.
- */
 @Composable
-private fun FloatingNavBarItem(
+private fun NavItem(
     tab: NavigationTab,
-    isSelected: Boolean,
-    onClick: () -> Unit
+    selected: Boolean,
+    showBadge: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val tint by animateColorAsState(
-        targetValue = if (isSelected) Color.White else FlowMeterColors.TextSecondary,
-        label = "nav_item_tint"
-    )
-
-    val elevation by animateDpAsState(
-        targetValue = if (isSelected) 4.dp else 0.dp,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "nav_item_elevation"
-    )
-
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .then(
-                if (isSelected) {
-                    Modifier
-                        .shadow(
-                            elevation = elevation,
-                            shape = RoundedCornerShape(20.dp),
-                            spotColor = FlowMeterColors.ElectricBlue.copy(alpha = 0.35f),
-                            ambientColor = FlowMeterColors.CyanAccent.copy(alpha = 0.20f)
-                        )
-                        // Restrained active blue pill gradient
-                        .background(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0xFF0D5499),
-                                    Color(0xFF0A4078),
-                                    Color(0xFF083260)
-                                )
-                            )
-                        )
-                        .border(
-                            width = 1.dp,
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0x667DD3FC),
-                                    Color(0x2638BDF8),
-                                    Color.Transparent
-                                )
-                            ),
-                            shape = RoundedCornerShape(20.dp)
-                        )
-                } else {
-                    Modifier
-                }
-            )
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = true, color = FlowMeterColors.CyanAccent.copy(alpha = 0.2f)),
-                onClick = onClick
-            )
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center
+    val tint = if (selected) FlowMeterColors.Accent else FlowMeterColors.TextSecondary
+    Column(
+        modifier = modifier
+            .height(64.dp)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .semantics { if (showBadge) contentDescription = "Active alert" },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally
+        Box(
+            modifier = Modifier
+                .width(52.dp)
+                .height(28.dp)
+                .background(if (selected) tint.copy(alpha = 0.14f) else Color.Transparent, CircleShape),
+            contentAlignment = Alignment.Center
         ) {
-            when (tab) {
-                NavigationTab.HOME -> HomeNavIcon(
-                    size = 19.dp,
-                    tint = tint
-                )
-                NavigationTab.ANALYTICS -> AnalyticsNavIcon(
-                    size = 19.dp,
-                    tint = tint
-                )
-                NavigationTab.ALERTS -> BellIcon(
-                    size = 19.dp,
-                    tint = tint,
-                    hasNotificationDot = (tab == NavigationTab.ALERTS && !isSelected)
-                )
-                NavigationTab.SETTINGS -> SettingsGearIcon(
-                    size = 19.dp,
-                    tint = tint
+            FlowIcon(tab.icon, size = 22.dp, tint = tint)
+            if (showBadge) {
+                Box(
+                    Modifier
+                        .align(Alignment.Center)
+                        .offset(x = 9.dp, y = (-8).dp)
+                        .size(8.dp)
+                        .background(FlowMeterColors.Danger, CircleShape)
                 )
             }
-
-            Spacer(modifier = Modifier.height(3.dp))
-
-            Text(
-                text = tab.title,
-                style = FlowMeterTypography.NavLabel.copy(
-                    color = tint,
-                    fontSize = 10.sp,
-                    fontWeight = if (isSelected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium
-                )
-            )
         }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = tab.title,
+            style = FlowMeterTypography.Caption.copy(
+                color = if (selected) FlowMeterColors.TextPrimary else FlowMeterColors.TextSecondary,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            )
+        )
     }
 }

@@ -11,23 +11,20 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.arnav.flowmeter.branding.colors.FlowMeterColors
-import com.arnav.flowmeter.components.navigation.FloatingBottomNavBar
+import com.arnav.flowmeter.components.navigation.BottomNavBar
 import com.arnav.flowmeter.components.navigation.NavigationTab
 import com.arnav.flowmeter.data.state.FlowMeterStateHolder
 import com.arnav.flowmeter.screens.alerts.AlertsScreen
@@ -52,6 +49,7 @@ sealed interface AppDestination {
 }
 
 class MainActivity : ComponentActivity() {
+    private val meter by viewModels<FlowMeterStateHolder>()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -67,6 +65,7 @@ class MainActivity : ComponentActivity() {
                 accentIndex = accentIndex
             ) {
                 FlowMeterRoot(
+                    stateHolder = meter,
                     themeIndex = themeIndex,
                     fontSizeIndex = fontSizeIndex,
                     accentIndex = accentIndex,
@@ -90,6 +89,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun FlowMeterRoot(
+    stateHolder: FlowMeterStateHolder,
     themeIndex: Int = 1,
     fontSizeIndex: Int = 1,
     accentIndex: Int = 0,
@@ -102,7 +102,7 @@ fun FlowMeterRoot(
     AnimatedContent(
         targetState = isSplashVisible,
         transitionSpec = {
-            fadeIn(animationSpec = tween(500)) togetherWith fadeOut(animationSpec = tween(500))
+            fadeIn(animationSpec = tween(300)) togetherWith fadeOut(animationSpec = tween(300))
         },
         label = "SplashToMainTransition"
     ) { showSplash ->
@@ -112,6 +112,7 @@ fun FlowMeterRoot(
             )
         } else {
             FlowMeterApp(
+                stateHolder = stateHolder,
                 themeIndex = themeIndex,
                 fontSizeIndex = fontSizeIndex,
                 accentIndex = accentIndex,
@@ -125,6 +126,7 @@ fun FlowMeterRoot(
 
 @Composable
 fun FlowMeterApp(
+    stateHolder: FlowMeterStateHolder,
     themeIndex: Int = 1,
     fontSizeIndex: Int = 1,
     accentIndex: Int = 0,
@@ -132,25 +134,22 @@ fun FlowMeterApp(
     onFontSizeChange: (Int) -> Unit = {},
     onAccentChange: (Int) -> Unit = {}
 ) {
-    val stateHolder = remember { FlowMeterStateHolder() }
-    DisposableEffect(stateHolder) {
-        onDispose { stateHolder.dispose() }
-    }
     val uiState by stateHolder.uiState.collectAsState()
 
     var currentDestination by remember { mutableStateOf<AppDestination>(AppDestination.MainTab(NavigationTab.HOME)) }
     var selectedTab by remember { mutableStateOf(NavigationTab.HOME) }
 
-    Box(
+    val showNavBar = currentDestination is AppDestination.MainTab
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(FlowMeterColors.BackgroundDark)
+            .background(FlowMeterColors.Background)
     ) {
-        // Screen Content Router with Smooth Crossfade
         AnimatedContent(
             targetState = currentDestination,
+            modifier = Modifier.weight(1f),
             transitionSpec = {
-                fadeIn(animationSpec = tween(280)) togetherWith fadeOut(animationSpec = tween(280))
+                fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(120))
             },
             label = "ScreenTransition"
         ) { destination ->
@@ -158,14 +157,11 @@ fun FlowMeterApp(
                 is AppDestination.MainTab -> {
                     when (destination.tab) {
                         NavigationTab.HOME -> HomeScreen(
+                            onDemoAction = stateHolder::demoAction,
                             uiState = uiState,
-                            onNotificationsClick = {
+                            onAlertsClick = {
                                 selectedTab = NavigationTab.ALERTS
                                 currentDestination = AppDestination.MainTab(NavigationTab.ALERTS)
-                            },
-                            onSettingsClick = {
-                                selectedTab = NavigationTab.SETTINGS
-                                currentDestination = AppDestination.MainTab(NavigationTab.SETTINGS)
                             },
                             onFlowDetailClick = {
                                 currentDestination = AppDestination.FlowDetail(fromTab = NavigationTab.HOME)
@@ -189,26 +185,10 @@ fun FlowMeterApp(
                             onBuildCsv = { stateHolder.buildCsvExport() },
                             onBuildRawCsv = { stateHolder.buildRawCsvExport() },
                             onBuildAlertsCsv = { stateHolder.buildAlertHistoryCsvExport() },
-                            onBuildPdfData = { stateHolder.buildPdfReportData() },
-                            onNotificationsClick = {
-                                selectedTab = NavigationTab.ALERTS
-                                currentDestination = AppDestination.MainTab(NavigationTab.ALERTS)
-                            },
-                            onSettingsClick = {
-                                selectedTab = NavigationTab.SETTINGS
-                                currentDestination = AppDestination.MainTab(NavigationTab.SETTINGS)
-                            }
+                            onBuildPdfData = { stateHolder.buildPdfReportData() }
                         )
                         NavigationTab.ALERTS -> AlertsScreen(
-                            uiState = uiState,
-                            onNotificationsClick = {
-                                selectedTab = NavigationTab.ALERTS
-                                currentDestination = AppDestination.MainTab(NavigationTab.ALERTS)
-                            },
-                            onSettingsClick = {
-                                selectedTab = NavigationTab.SETTINGS
-                                currentDestination = AppDestination.MainTab(NavigationTab.SETTINGS)
-                            }
+                            uiState = uiState
                         )
                         NavigationTab.SETTINGS -> SettingsScreen(
                             uiState = uiState,
@@ -221,18 +201,7 @@ fun FlowMeterApp(
                             onUpdateThresholds = { stateHolder.updateThresholds(it) },
                             onSelectFlowUnit = { stateHolder.updateFlowUnit(it) },
                             onUpdatePipeDiameter = { stateHolder.updatePipeDiameterMm(it) },
-                            onNotificationsClick = {
-                                selectedTab = NavigationTab.ALERTS
-                                currentDestination = AppDestination.MainTab(NavigationTab.ALERTS)
-                            },
-                            onSettingsClick = {
-                                selectedTab = NavigationTab.SETTINGS
-                                currentDestination = AppDestination.MainTab(NavigationTab.SETTINGS)
-                            },
-                            onConnectDeviceClick = {
-                                currentDestination = AppDestination.DeviceHealth(fromTab = NavigationTab.SETTINGS)
-                            },
-                            onDeviceInfoClick = {
+                            onDeviceClick = {
                                 currentDestination = AppDestination.DeviceHealth(fromTab = NavigationTab.SETTINGS)
                             }
                         )
@@ -277,26 +246,23 @@ fun FlowMeterApp(
             }
         }
 
-        // Floating Bottom Navigation Bar (Visible on Main Tabs)
-        if (currentDestination is AppDestination.MainTab) {
-            FloatingBottomNavBar(
+        if (showNavBar) {
+            BottomNavBar(
                 selectedTab = selectedTab,
+                hasActiveAlert = uiState.activeAlert != null,
                 onTabSelected = { tab ->
                     selectedTab = tab
                     currentDestination = AppDestination.MainTab(tab)
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
+                }
             )
         }
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF0B0F19)
+@Preview(showBackground = true)
 @Composable
 fun FlowMeterAppPreview() {
     FlowMeterTheme {
-        FlowMeterApp()
+        HomeScreen(com.arnav.flowmeter.data.state.FlowMeterUiState())
     }
 }

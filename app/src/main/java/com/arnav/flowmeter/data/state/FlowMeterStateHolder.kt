@@ -1,6 +1,9 @@
 package com.arnav.flowmeter.data.state
 
 import com.arnav.flowmeter.data.domain.FlowClassifier
+import com.arnav.flowmeter.data.domain.DemoAction
+import com.arnav.flowmeter.data.domain.DemoRun
+import kotlinx.coroutines.cancel
 import com.arnav.flowmeter.data.model.AnalyticsTimeRange
 import com.arnav.flowmeter.data.model.BucketGranularity
 import com.arnav.flowmeter.data.model.ConnectionState
@@ -30,6 +33,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class FlowMeterUiState(
+    val demo: DemoRun? = null,
+    val demoFresh: Boolean = false,
     val isSupabaseConfigured: Boolean = false,
     val isLoading: Boolean = true,
     val databaseError: String? = null,
@@ -102,8 +107,8 @@ data class FlowMeterUiState(
  */
 class FlowMeterStateHolder(
     private val repository: SensorRepository = SensorRepository()
-) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+) : androidx.lifecycle.ViewModel() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val _uiState = MutableStateFlow(
         FlowMeterUiState(
@@ -113,6 +118,8 @@ class FlowMeterStateHolder(
     val uiState: StateFlow<FlowMeterUiState> = _uiState.asStateFlow()
 
     private var realtimeCollectJob: Job? = null
+    private var initialJob: Job? = null
+    private var historyJob: Job? = null
     private var livePollJob: Job? = null
     private var stalenessTickerJob: Job? = null
 
@@ -195,13 +202,28 @@ class FlowMeterStateHolder(
         _uiState.update { it.copy(selectedSessionId = sessionId) }
     }
 
+    fun demoAction(action: DemoAction) {
+        _uiState.update { state ->
+            val latest = state.latestReading
+            val fresh = state.demoFresh && latest != null &&
+                System.currentTimeMillis() - latest.timestampUtcMillis in -1000L..4000L
+            when (action) {
+                DemoAction.START -> if (fresh && state.demo == null)
+                    state.copy(demo = DemoRun.begin(latest)) else state
+                DemoAction.FINISH -> if (fresh) state.copy(demo = state.demo?.finish()) else state
+                DemoAction.RESET -> state.copy(demo = null)
+            }
+        }
+    }
+
     fun refreshNow() {
         startLiveOrReportUnconfigured()
     }
 
     fun buildCsvExport(readings: List<SensorReading> = _uiState.value.filteredAnalyticsReadings): String {
+        if (readings.isEmpty()) return ""
         val sb = StringBuilder()
-        sb.appendLine("id,device_id,timestamp_utc,timestamp_local,flow_rate_lpm,total_volume_l,pulse_count,pulse_frequency_hz,sampling_interval_s,calibration_factor")
+        sb.appendLine("id,device_id,timestamp_utc,timestamp_local,flow_rate_lpm,total_volume_l,pulse_count,pulse_frequency_hz,sampling_interval_s,calibration_factor,flow_ml_s,total_ml,total_pulses,sample_ms")
         for (r in readings.sortedBy { it.timestampUtcMillis }) {
             val local = FlowClassifier.formatLocalFullDateTime(r.timestampUtcMillis)
             val freq = r.pulseFrequencyHz?.let { FlowClassifier.formatDecimal(it, 2) } ?: ""
@@ -211,19 +233,20 @@ class FlowMeterStateHolder(
                 "${r.id},${r.deviceId},${r.timestampIso},$local," +
                     "${FlowClassifier.formatDecimal(r.flowRate, 3)}," +
                     "${FlowClassifier.formatDecimal(r.totalVolume, 3)}," +
-                    "${r.pulseCount},$freq,$interval,$cal"
+                    "${r.pulseCount},$freq,$interval,$cal,${r.flowRate * 1000 / 60},${r.totalVolume * 1000},${r.totalPulses ?: ""},${r.sampleMs ?: ""}"
             )
         }
         return sb.toString()
     }
 
     fun buildRawCsvExport(readings: List<SensorReading> = _uiState.value.historicalReadings): String {
+        if (readings.isEmpty()) return ""
         val sb = StringBuilder()
         sb.appendLine(
             "id,device_id,timestamp_utc,timestamp_local,flow_rate_lpm,flow_direction,total_volume_l," +
                 "pulse_count,pulse_frequency_hz,sampling_interval_s,calibration_factor," +
                 "rssi_dbm,supply_voltage_v,battery_percent,uptime_sec,firmware_version," +
-                "water_temp_c,water_pressure_bar,turbidity_ntu,ph_level,tds_ppm,ec_us_cm"
+                "water_temp_c,water_pressure_bar,turbidity_ntu,ph_level,tds_ppm,ec_us_cm,boot_id,sample_ms,total_pulses,falling_edges,signal_high,reset_reason"
         )
         for (r in readings.sortedBy { it.timestampUtcMillis }) {
             val local = FlowClassifier.formatLocalFullDateTime(r.timestampUtcMillis)
@@ -247,13 +270,15 @@ class FlowMeterStateHolder(
                     "${FlowClassifier.formatDecimal(r.flowRate, 3)},$dir," +
                     "${FlowClassifier.formatDecimal(r.totalVolume, 3)}," +
                     "${r.pulseCount},$freq,$interval,$cal," +
-                    "$rssi,$voltage,$battery,$uptime,$fw,$temp,$pressure,$turbidity,$ph,$tds,$ec"
+                    "$rssi,$voltage,$battery,$uptime,$fw,$temp,$pressure,$turbidity,$ph,$tds,$ec,${r.bootId.orEmpty()},${r.sampleMs ?: ""},${r.totalPulses ?: ""}," +
+                    "${r.fallingEdges ?: ""},${r.signalHigh ?: ""},${r.resetReason ?: ""}"
             )
         }
         return sb.toString()
     }
 
     fun buildAlertHistoryCsvExport(alerts: List<FlowAlert> = _uiState.value.alertHistory): String {
+        if (alerts.isEmpty()) return ""
         val sb = StringBuilder()
         sb.appendLine("id,type,title,message,timestamp_utc,timestamp_local,is_active")
         for (a in alerts.sortedByDescending { it.timestampMillis }) {
@@ -293,6 +318,8 @@ class FlowMeterStateHolder(
 
 
     private fun stopAllStreams() {
+        initialJob?.cancel()
+        historyJob?.cancel()
         realtimeCollectJob?.cancel()
         realtimeCollectJob = null
         livePollJob?.cancel()
@@ -304,10 +331,15 @@ class FlowMeterStateHolder(
         stopAllStreams()
         _uiState.update { it.copy(isLoading = true, databaseError = null) }
 
-        scope.launch {
+        initialJob = scope.launch {
             val devicesResult = repository.getDevices()
             val primaryDevice = devicesResult.getOrNull()?.firstOrNull()
-            val latestResult = repository.getLatestReading(primaryDevice?.deviceId)
+            if (primaryDevice == null) {
+                _uiState.update { it.copy(isLoading = false, databaseError =
+                    devicesResult.exceptionOrNull()?.message ?: "No registered device") }
+                return@launch
+            }
+            val latestResult = repository.getLatestReading(primaryDevice.deviceId)
 
             val dbError = devicesResult.exceptionOrNull()?.message
                 ?: latestResult.exceptionOrNull()?.message
@@ -335,7 +367,7 @@ class FlowMeterStateHolder(
         livePollJob = scope.launch {
             while (isActive) {
                 delay(1_000L)
-                val deviceId = _uiState.value.device?.deviceId
+                val deviceId = _uiState.value.device?.deviceId ?: continue
                 repository.getLatestReading(deviceId).getOrNull()?.let { latest ->
                     val currentLatest = _uiState.value.latestReading
                     if (currentLatest == null ||
@@ -350,8 +382,10 @@ class FlowMeterStateHolder(
     }
 
     private fun refreshHistoricalFromSupabase() {
-        scope.launch {
+        historyJob?.cancel()
+        historyJob = scope.launch {
             val state = _uiState.value
+            if (state.device == null) return@launch
             val now = System.currentTimeMillis()
             val since = when (state.selectedTimeRange) {
                 AnalyticsTimeRange.CUSTOM -> state.customRangeStartMillis ?: (now - 24 * 3600 * 1000L)
@@ -361,8 +395,8 @@ class FlowMeterStateHolder(
 
             val result = repository.getHistoricalReadings(
                 sinceMillis = since,
-                untilMillis = until,
-                deviceId = state.device?.deviceId,
+                untilMillis = until ?: now,
+                deviceId = state.device.deviceId,
                 limit = 500
             )
             result.onSuccess { list ->
@@ -382,26 +416,30 @@ class FlowMeterStateHolder(
 
     private fun ingestReading(reading: SensorReading) {
         _uiState.update { state ->
-            // Deduplicate by timestamp + id
-            val existingByTs = state.historicalReadings.any {
-                it.id == reading.id || it.timestampUtcMillis == reading.timestampUtcMillis
-            }
-            val updatedHistory = if (existingByTs) {
-                state.historicalReadings
-            } else {
-                (state.historicalReadings + reading).sortedBy { it.timestampUtcMillis }
-            }
+            if (state.device?.deviceId != reading.deviceId) return@update state
+            val previous = state.latestReading
+            if (previous != null && reading.id <= previous.id) return@update state
+            // A single fresh database timestamp can be a delayed retry. Require
+            // consecutive samples from this boot before enabling a test.
+            val livePair = previous != null && previous.bootId == reading.bootId &&
+                previous.sampleMs != null && reading.sampleMs != null &&
+                reading.sampleMs - previous.sampleMs in 1L..4000L &&
+                System.currentTimeMillis() - previous.timestampUtcMillis in -1000L..5000L
+            val history = state.historicalReadings
+            val updatedHistory = if (history.isEmpty() || reading.timestampUtcMillis > history.last().timestampUtcMillis)
+                history + reading else mergeReadings(history, listOf(reading))
 
             val updatedLive = (state.liveReadings + reading)
-                .distinctBy { it.timestampUtcMillis }
+                .distinctBy { it.id }
                 .sortedBy { it.timestampUtcMillis }
                 .takeLast(40)
 
-            val newest = updatedHistory.lastOrNull() ?: reading
             recomputeDerivedState(
                 state.copy(
                     isLoading = false,
-                    latestReading = newest,
+                    latestReading = reading,
+                    demo = state.demo?.accept(reading),
+                    demoFresh = livePair && System.currentTimeMillis() - reading.timestampUtcMillis in -1000L..4000L,
                     liveReadings = updatedLive,
                     historicalReadings = updatedHistory
                 ),
@@ -426,7 +464,8 @@ class FlowMeterStateHolder(
                         thresholds = state.thresholds
                     )
                     if (conn == state.connectionState) {
-                        state
+                        if (state.demoFresh && now - (state.latestReading?.timestampUtcMillis ?: 0L) > 4000L)
+                            state.copy(demoFresh = false) else state
                     } else {
                         recomputeDerivedState(state, nowMillis = now)
                     }
@@ -566,7 +605,7 @@ class FlowMeterStateHolder(
 
     private fun mergeReadings(existing: List<SensorReading>, incoming: List<SensorReading>): List<SensorReading> {
         return (existing + incoming)
-            .distinctBy { it.timestampUtcMillis }
+            .distinctBy { it.id }
             .sortedBy { it.timestampUtcMillis }
     }
 
@@ -592,8 +631,9 @@ class FlowMeterStateHolder(
         }
     }
 
-    fun dispose() {
+    override fun onCleared() {
         stopAllStreams()
         stalenessTickerJob?.cancel()
+        scope.cancel()
     }
 }
