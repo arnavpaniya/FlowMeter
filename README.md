@@ -6,13 +6,13 @@ FlowMeter is a student project at **BMS Institute of Technology and Management (
 
 | Student | Institution |
 | --- | --- |
-| Arnav Paniya | BMSIT |
-| Chinmay Ravindra Gowda | BMSIT |
-| Niharika M | BMSIT |
+| Arnav Paniya | BMSIT&M |
+| Chinmay Ravindra Gowda | BMSIT&M |
+| Niharika M | BMSIT&M |
 
 ### Under the guidance of
 
-- **Dr. Vijayalakshmi G V** — Professor, [Electronics and Communication Engineering, BMSIT](https://bmsit.ac.in/dep-ece.php)
+- **Dr. Vijayalakshmi G V** — Professor, [Electronics and Communication Engineering, BMSIT&M](https://bmsit.ac.in/dep-ece.php)
 - **[Dr. Alex Noel Joseph Raj](https://www.linkedin.com/in/alex-noel-joseph-raj-25b35b13/)** — Senior Engineer, Cyber AI Hub, Momentum One Zero (formerly ECIT), Queen’s University Belfast, Northern Ireland, United Kingdom
 
 ## Research question
